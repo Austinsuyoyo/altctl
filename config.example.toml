@@ -1,0 +1,63 @@
+# Copy to ~/.config/altctl/config.toml.
+timezone = "Asia/Taipei"
+holidays = ["2027-01-01"]
+
+[work]
+days = ["mon", "tue", "wed", "thu", "fri"]
+start = "09:00"
+end = "18:00"
+
+# For every account. An entry below can have each of these keys too, for that account only.
+[default]
+five_hour = 97
+# While the 5h window reaches into working hours.
+five_hour_work = 40
+weekly = 20
+# The caps above hold from the weekly reset of an account on. Every step changes some of them, till the next step
+# or the next reset. Every account has its own week, from one reset to the next. A step starts at 00:00 or at a time:
+#   "wed", "fri 18:00"   that day, which comes once between two resets
+#   "-1d", "-2d 18:00"   that many days (0 to 7) before the day of the reset, one more with a saved full reset
+#   "reset"              the reset itself, instead of caps beside the steps
+steps = [{ from = "-1d", five_hour_work = 97, weekly = 100 }]
+# true: spend a saved full reset when the week is at 100%. It cannot be undone. Without this line it is
+# true. The settings of `altctl watch` change it for one account.
+redeem = false
+
+# An entry is for an account of Claude Code. For another agent it says platform = "codex", "agy" or "copilot". Every
+# agent has accounts and a fallback of its own. weekly is the cap of its longest limit, also when that is one of a month.
+# An account of Copilot CLI has its GitHub login as the email, such as "octocat". An agent with a single account that has
+# no entry here has no caps.
+
+# altctl waits on the fallback when no account may be used.
+[[accounts]]
+email = "me@example.com"
+fallback = true
+five_hour_work = 97
+weekly = 100
+
+[[accounts]]
+email = "work@example.com"
+weekly = 90
+steps = []  # the same caps all week
+
+[[accounts]]
+email = "team@example.com"
+steps = [
+  { from = "reset", weekly = 30 },
+  { from = "wed", weekly = 45 },
+  { from = "fri 18:00", weekly = 90 },
+]
+
+# Only by hand, with `altctl switch`. It spends no saved reset without a `redeem = true` of its own.
+[[accounts]]
+email = "private@example.com"
+auto = false
+five_hour_work = 97
+weekly = 100
+
+# The same email can have an account of another agent. This one is for Codex.
+[[accounts]]
+platform = "codex"
+email = "me@example.com"
+fallback = true
+weekly = 100

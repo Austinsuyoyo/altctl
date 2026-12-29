@@ -1,0 +1,75 @@
+# The config behind the pictures of the README. The accounts are made up.
+timezone = "Asia/Taipei"
+
+[work]
+days = ["mon", "tue", "wed", "thu", "fri"]
+start = "09:00"
+end = "18:00"
+
+[default]
+five_hour = 97
+five_hour_work = 40
+weekly = 20
+steps = [{ from = "-1d", five_hour_work = 97, weekly = 100 }]
+
+[[accounts]]
+email = "personal@example.com"
+fallback = true
+five_hour_work = 97
+weekly = 100
+
+[[accounts]]
+email = "work@example.com"
+steps = [
+  { from = "reset", weekly = 30 },
+  { from = "wed", weekly = 45 },
+  { from = "fri 18:00", weekly = 90 },
+]
+
+[[accounts]]
+email = "team@example.com"
+
+[[accounts]]
+email = "lab@example.com"
+weekly = 50
+steps = []
+
+[[accounts]]
+platform = "codex"
+email = "personal@example.com"
+fallback = true
+five_hour_work = 97
+weekly = 100
+steps = []
+
+[[accounts]]
+platform = "codex"
+email = "work@example.com"
+weekly = 60
+steps = []
+
+[[accounts]]
+platform = "copilot"
+email = "octocat"
+fallback = true
+weekly = 100
+steps = []
+
+[[accounts]]
+platform = "copilot"
+email = "octocat-work"
+weekly = 50
+steps = []
+
+[[accounts]]
+platform = "agy"
+email = "personal@example.com"
+fallback = true
+weekly = 100
+steps = []
+
+[[accounts]]
+platform = "agy"
+email = "work@example.com"
+weekly = 40
+steps = []

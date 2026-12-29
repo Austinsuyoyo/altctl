@@ -1,0 +1,12 @@
+[Unit]
+Description=Switch AI agent accounts by the rules of altctl
+ConditionFileIsExecutable=%h/.local/bin/altctl
+ConditionPathExists=%h/.config/altctl/config.toml
+
+[Service]
+ExecStart=%h/.local/bin/altctl run
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target
