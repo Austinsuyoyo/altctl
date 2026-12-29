@@ -330,6 +330,16 @@ grant 是 Anthropic 送的額度重置。altctl 認得兩種，其他的不顯�
 
 有文字的圖有中英兩版，中文版的檔名是 `*.zh.*`。
 
+## 發布
+
+`.github/workflows/build.yml` 在每次推送和 PR 時檢查格式、跑 clippy 和測試，並編譯靜態的 x86_64 執行檔。
+
+1. 改 `Cargo.toml` 的 `version`，編譯一次讓 `Cargo.lock` 跟著改，然後 commit 並推送。
+2. 等 GitHub 上的檢查通過。
+3. 推 `v<版本>` 的 tag。版本和 `Cargo.toml` 不同時，workflow 會停下來。
+
+`docs/install-with-ai.md` 是給使用者的 AI 看的步驟。改了安裝方式時，它和兩份 README 要一起改。
+
 ## 還沒做
 
 | 項目 | 內容 |
