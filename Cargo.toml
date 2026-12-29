@@ -1,6 +1,6 @@
 [package]
 name = "altctl"
-version = "0.16.0"
+version = "0.16.1"
 edition = "2024"
 rust-version = "1.100"
 description = "Move Claude Code, Codex, Copilot CLI and agy to your next account when one reaches your cap"

@@ -96,6 +96,13 @@ fn every_platform_has_its_own_part() {
   30d ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 100%     23d 0h
 ";
     assert_eq!(text.split_once("login ended\n").unwrap().1, expected, "\n{text}");
+    // One line too low: the free lines below the names of the platforms go first, and every bar stays.
+    let height = text.lines().count() + 2;
+    let high = |height| all(75).full(height, &Panel::default()).lines.join("\n");
+    let (enough, close) = (high(height), high(height - 1));
+    assert!(enough.contains("\n  Claude Code\n\n") && enough.contains("  trouble\n\n"), "{enough}");
+    assert!(close.contains("\n\n  Claude Code\n▌ ann") && close.contains("  trouble\n▌ xan") && close.contains("\n\n  yan"), "{close}");
+    assert_eq!(close.matches("\n  30d ").count() + close.matches("\n▌ 30d ").count(), 2, "{close}");
     // Low windows leave out the same things as with one platform.
     let low = all(75).full(25, &Panel::default()).lines.join("\n");
     assert!(low.contains("  zoe · 30d cap · 23d 0h") && low.contains("\n  Codex\n") && low.contains("  eve ") && !low.contains("more:"), "{low}");
@@ -195,7 +202,14 @@ fn every_account_has_its_own_line_at_every_width() {
             assert!(["ann", "bob.", "cat", "dan", "eve"].iter().filter(|n| line.contains(**n)).count() <= 1, "{line}");
         }
     }
-    assert_eq!(text(100), text(300));
+    // Nothing stays empty on the right of a wide window.
+    for width in [100, 101, 140, 300] {
+        let view = screen(&case, &names, width, false).full(40, &Panel::default()).lines.join("\n");
+        for shown in [text(width), view] {
+            let ends = |what: &str| shown.lines().find(|l| l.contains(what)).unwrap().trim_end().chars().count();
+            assert_eq!([ends("Sat "), ends("login 2d"), ends("5h  "), ends("7d  ")], [width - 2; 4], "{shown}");
+        }
+    }
 }
 
 #[test]

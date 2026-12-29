@@ -7,7 +7,6 @@ use altctl::picture::Picture;
 use altctl::platform::{self, Place, Platform};
 use altctl::policy::{Block, Verdict};
 use altctl::report;
-use altctl::screen::WIDEST;
 use altctl::server::Api;
 use jiff::Timestamp;
 use std::collections::BTreeMap;
@@ -261,7 +260,7 @@ fn status() -> Result<(), String> {
     let (config, rounds) = look()?;
     let now = rounds.first().map_or_else(jiff::Timestamp::now, |r| r.now);
     let size = std::io::stdout().is_terminal().then(|| crossterm::terminal::size().ok()).flatten();
-    let width = size.map_or(40, |s| usize::from(s.0).clamp(1, WIDEST));
+    let width = size.map_or(40, |s| usize::from(s.0).max(1));
     print!("{}", Picture::new(rounds, config).screen(width, now, color()).text());
     Ok(())
 }

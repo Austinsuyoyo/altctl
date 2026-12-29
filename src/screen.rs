@@ -16,9 +16,6 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use std::collections::BTreeMap;
 
-/// Longer bars say nothing more.
-pub const WIDEST: usize = 100;
-
 /// A login that ends so soon is yellow. Early enough to ask the owner.
 const REMIND: SignedDuration = SignedDuration::from_hours(3 * 24);
 
@@ -74,6 +71,8 @@ pub struct Screen<'a> {
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Room {
     Full,
+    /// No free line below the name of a platform.
+    Close,
     /// Accounts that cannot be used take one line.
     Short,
     /// And nothing stands between the accounts.
@@ -392,7 +391,7 @@ impl<'a> Screen<'a> {
         let inner = self.inner();
         let unknown = matches!(v.block, Some(Block::LoginNeeded | Block::NoReading));
         let mut state = s.state(v);
-        if off && room > Room::Full && !unknown && inner >= 46 {
+        if off && room > Room::Close && !unknown && inner >= 46 {
             let free = v.blocking().and_then(|l| l.resets_at);
             state = state.join(free.map_or(Line::default(), |at| Line::of(OFF, format!(" · {}", left(self.now, at)))));
         }
@@ -404,7 +403,7 @@ impl<'a> Screen<'a> {
         let short = cut(name(s.names, &v.id), inner.saturating_sub(state.len() + login.len() + 1).max(8));
         let label = Line::of(if off { OFF } else { NAME }, short).join(state);
         let mut lines = vec![edge().join(label.ends(login, inner))];
-        if !unknown && !(off && room > Room::Full) {
+        if !unknown && !(off && room > Room::Close) {
             lines.extend(v.limits.iter().map(|m| edge().join(self.meter(m, inner, off))));
         }
         lines.extend(self.facts(s, v, inner, panel).into_iter().map(|l| edge().join(l)));
@@ -413,7 +412,7 @@ impl<'a> Screen<'a> {
 
     /// The width between the margins.
     fn inner(&self) -> usize {
-        self.width.min(WIDEST).saturating_sub(4)
+        self.width.saturating_sub(4)
     }
 
     /// The first lines of every page.
@@ -625,11 +624,12 @@ impl<'a> Screen<'a> {
             }
             lines.extend(s.notes(self.inner(), self.now));
             let mut was_off = false;
-            for v in s.in_order() {
+            for (i, v) in s.in_order().into_iter().enumerate() {
                 // Accounts without bars stand together.
-                let off = room > Room::Full && s.is_off(v);
+                let off = room > Room::Close && s.is_off(v);
                 let together = off && std::mem::replace(&mut was_off, off);
-                if room < Room::Tight && !together {
+                let below_name = i == 0 && self.sections.len() > 1 && room > Room::Full;
+                if room < Room::Tight && !together && !below_name {
                     lines.push(Line::default());
                 }
                 lines.extend(self.block(s, v, room, panel));
@@ -656,7 +656,7 @@ impl<'a> Screen<'a> {
         news.truncate(height.saturating_sub(1) / 2);
         let room = height.saturating_sub(1 + news.len());
         let pictures = match &panel.page {
-            Page::Accounts => [Room::Full, Room::Short, Room::Tight].map(|r| self.accounts(clock, r, Some(panel))).to_vec(),
+            Page::Accounts => [Room::Full, Room::Close, Room::Short, Room::Tight].map(|r| self.accounts(clock, r, Some(panel))).to_vec(),
             Page::Settings => [(true, 2), (false, 2), (false, 1), (false, 0)].map(|(a, m)| self.settings(clock, panel, a, m)).to_vec(),
             Page::Ask(wanted) => vec![self.ask(clock, wanted, panel)],
         };

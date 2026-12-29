@@ -6,7 +6,7 @@ use crate::panel::{Button, Job, Panel, Step, Who};
 use crate::picture::Picture;
 use crate::platform::{self, Place};
 use crate::report;
-use crate::screen::{View, WIDEST};
+use crate::screen::View;
 use crate::server::Api;
 use crossterm::cursor::{Hide, MoveTo, Show};
 use crossterm::event::{self, Event, KeyEventKind, MouseButton, MouseEventKind};
@@ -94,7 +94,7 @@ fn view(facts: Option<&Facts>, panel: &Panel, width: usize, height: usize, color
     match facts {
         None => lines("  reads the accounts"),
         Some(Err(e)) => lines(e),
-        Some(Ok(picture)) => picture.screen(width.min(WIDEST), Timestamp::now(), color).full(height, panel),
+        Some(Ok(picture)) => picture.screen(width, Timestamp::now(), color).full(height, panel),
     }
 }
 
