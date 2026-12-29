@@ -44,11 +44,14 @@ pub fn open(name: &str, ours: impl Fn(&dyn Fn(&str) -> Option<PathBuf>) -> bool)
     started
 }
 
+/// Never later than it was: a program must not seem to have the login of a switch that came right after its start.
 fn start(process: &Path) -> Option<Timestamp> {
+    let now = Timestamp::now();
     let read = |path: PathBuf| fs::read_to_string(path).ok();
     // The name of the program stands in brackets and can hold anything. The start is the 20th word after it, in
     // hundredths of a second since the computer started.
     let ticks: f64 = read(process.join("stat"))?.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
     let uptime: f64 = read("/proc/uptime".into())?.split_whitespace().next()?.parse().ok()?;
-    Timestamp::now().checked_sub(SignedDuration::try_from_secs_f64(uptime - ticks / 100.0).ok()?).ok()
+    // The uptime leaves out what is less than a hundredth.
+    now.checked_sub(SignedDuration::try_from_secs_f64(uptime + 0.01 - ticks / 100.0).ok()?).ok()
 }

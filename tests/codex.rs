@@ -517,7 +517,8 @@ fn an_open_codex_is_told_about_and_not_disturbed() {
     assert!(home.ok(&["switch", "codex", "own"]).contains(hint), "own is active already, but the open one is still ann's");
     let shown = home.ok(&["status"]).split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(shown.contains("restart Codex: an open one still uses the account of before"), "{shown}");
-    // One that starts now has the login of now.
+    // One that starts now has the login of now. The start of a program is known to two hundredths of a second.
+    thread::sleep(std::time::Duration::from_millis(50));
     let mut new = open(None);
     here.kill().and_then(|()| here.wait()).unwrap();
     assert!(!home.ok(&["status"]).contains("restart"));

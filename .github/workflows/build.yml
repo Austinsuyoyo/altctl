@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked --no-fail-fast
 
   binary:
     runs-on: ubuntu-24.04
