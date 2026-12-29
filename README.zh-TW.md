@@ -2,8 +2,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22d3ee?style=flat-square" alt="授權：MIT"></a>
-  <img src="https://img.shields.io/badge/Linux-systemd-22d3ee?style=flat-square" alt="有 systemd 的 Linux">
-  <img src="https://img.shields.io/badge/Rust-1.100%2B-22d3ee?style=flat-square" alt="Rust 1.100 以上">
+  <img src="https://img.shields.io/badge/Linux-x86__64%20%C2%B7%20systemd-22d3ee?style=flat-square" alt="有 systemd 的 x86_64 Linux">
+  <a href="https://github.com/Austinsuyoyo/altctl/releases"><img src="https://img.shields.io/github/v/release/Austinsuyoyo/altctl?style=flat-square&color=22d3ee" alt="最新版本"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>繁體中文</b></p>
@@ -27,10 +27,22 @@
 
 ## 安裝
 
+**請 AI agent 幫你裝。** 把這段貼給 Claude Code、Codex 或其他 agent：
+
+```text
+請幫我安裝 altctl。照 https://raw.githubusercontent.com/Austinsuyoyo/altctl/main/docs/install-with-ai.md
+一步一步做，每一步先說明再執行。不要讀取或顯示我的登入資料。
+```
+
+它在安裝前會問你一次，啟動 altctl 前再問一次。登入帳號由你自己來。
+
+**或自己動手：**
+
 ```sh
-git clone https://github.com/Austinsuyoyo/altctl && cd altctl
-cargo install --path . --root ~/.local --locked
-install -Dm600 config.example.toml ~/.config/altctl/config.toml    # 然後寫上你的帳號
+curl -fL https://github.com/Austinsuyoyo/altctl/releases/latest/download/altctl-x86_64-linux.tar.gz | tar xz
+cd altctl-x86_64-linux
+install -Dm755 altctl -t ~/.local/bin
+install -Dm600 config.example.toml ~/.config/altctl/config.toml    # 只有第一次要做，然後寫上你的帳號
 install -Dm644 altctl.service -t ~/.config/systemd/user
 ```
 
@@ -40,7 +52,25 @@ altctl run --dry-run                    # 只說明會怎麼做，按 Ctrl+C 結
 systemctl --user enable --now altctl    # 現在啟動，以後登入時也自動啟動
 ```
 
-<sub>**需要**：有 systemd 的 Linux、[Rust](https://rustup.rs)，以及用官方安裝程式裝的 agent。要用 Copilot CLI 時，先在 `~/.copilot/settings.json` 寫上 `"storeTokenPlaintext": true`，再執行 `copilot login`。之後它的 token 會存成可以直接讀的檔案。</sub>
+<sub>**需要**：有 systemd 的 x86_64 Linux，以及用官方安裝程式裝的 agent。要用 Copilot CLI 時，先在 `~/.copilot/settings.json` 寫上 `"storeTokenPlaintext": true`，再執行 `copilot login`。之後它的 token 會存成可以直接讀的檔案。</sub>
+
+<details>
+<summary><b>驗證下載的檔案，或自己編譯</b></summary>
+
+每個 [Release](https://github.com/Austinsuyoyo/altctl/releases) 都由 GitHub 從這個倉庫編譯並簽章：
+
+```sh
+curl -fLO https://github.com/Austinsuyoyo/altctl/releases/latest/download/altctl-x86_64-linux.tar.gz
+gh attestation verify altctl-x86_64-linux.tar.gz --repo Austinsuyoyo/altctl
+```
+
+有 [Rust](https://rustup.rs) 時，用這兩行代替上面的前三行：
+
+```sh
+git clone https://github.com/Austinsuyoyo/altctl && cd altctl
+cargo install --path . --root ~/.local --locked
+```
+</details>
 
 ## 每個帳號寫一段設定
 

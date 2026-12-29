@@ -2,8 +2,8 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22d3ee?style=flat-square" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/Linux-systemd-22d3ee?style=flat-square" alt="Linux with systemd">
-  <img src="https://img.shields.io/badge/Rust-1.100%2B-22d3ee?style=flat-square" alt="Rust 1.100 or later">
+  <img src="https://img.shields.io/badge/Linux-x86__64%20%C2%B7%20systemd-22d3ee?style=flat-square" alt="Linux on x86_64 with systemd">
+  <a href="https://github.com/Austinsuyoyo/altctl/releases"><img src="https://img.shields.io/github/v/release/Austinsuyoyo/altctl?style=flat-square&color=22d3ee" alt="Latest release"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.zh-TW.md">繁體中文</a></p>
@@ -27,10 +27,22 @@ Your logins stay on your computer. altctl has no server and no telemetry.
 
 ## Install
 
+**Let your AI agent do it.** Paste this into Claude Code, Codex or another agent:
+
+```text
+Install altctl for me. Follow https://raw.githubusercontent.com/Austinsuyoyo/altctl/main/docs/install-with-ai.md
+step by step. Say what each step does before you do it. Never read or show my logins.
+```
+
+It asks you before it installs, and again before altctl starts. You sign in to your accounts yourself.
+
+**Or do it by hand:**
+
 ```sh
-git clone https://github.com/Austinsuyoyo/altctl && cd altctl
-cargo install --path . --root ~/.local --locked
-install -Dm600 config.example.toml ~/.config/altctl/config.toml    # then write your accounts into it
+curl -fL https://github.com/Austinsuyoyo/altctl/releases/latest/download/altctl-x86_64-linux.tar.gz | tar xz
+cd altctl-x86_64-linux
+install -Dm755 altctl -t ~/.local/bin
+install -Dm600 config.example.toml ~/.config/altctl/config.toml    # first time only; write your accounts into it
 install -Dm644 altctl.service -t ~/.config/systemd/user
 ```
 
@@ -40,7 +52,25 @@ altctl run --dry-run                    # only says what it would do; Ctrl+C end
 systemctl --user enable --now altctl    # starts it now and at every login
 ```
 
-<sub>**Needs** Linux with systemd, [Rust](https://rustup.rs), and the agents from their own installers. For Copilot CLI, first put `"storeTokenPlaintext": true` into `~/.copilot/settings.json` and run `copilot login`: its token is in a readable file from then on.</sub>
+<sub>**Needs** Linux with systemd on x86_64, and the agents from their own installers. For Copilot CLI, first put `"storeTokenPlaintext": true` into `~/.copilot/settings.json` and run `copilot login`: its token is in a readable file from then on.</sub>
+
+<details>
+<summary><b>Check the download, or build it yourself</b></summary>
+
+GitHub builds every [release](https://github.com/Austinsuyoyo/altctl/releases) from this repository and signs it:
+
+```sh
+curl -fLO https://github.com/Austinsuyoyo/altctl/releases/latest/download/altctl-x86_64-linux.tar.gz
+gh attestation verify altctl-x86_64-linux.tar.gz --repo Austinsuyoyo/altctl
+```
+
+With [Rust](https://rustup.rs), these lines take the place of the first three above:
+
+```sh
+git clone https://github.com/Austinsuyoyo/altctl && cd altctl
+cargo install --path . --root ~/.local --locked
+```
+</details>
 
 ## One entry for each account
 
