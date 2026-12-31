@@ -438,7 +438,8 @@ fn the_rules_choose_the_account_for_the_next_start() {
     assert_eq!(home.active(), "bob");
     let shown = home.ok(&["status"]);
     let words = shown.split_whitespace().filter(|w| !w.starts_with(['━', '─'])).collect::<Vec<_>>().join(" ");
-    for part in ["▌ bob · active ▌ 30d 7/20% 23d 0h", "ann · 7d cap 5h 12/", "7d 34/20% 3d", "own · 30d cap 30d 100/20% 23d 0h"] {
+    // The 5h cap of ann is another one during work.
+    for part in ["▌ bob · active ▌ 30d 7/20% 23d 0h", "ann · 7d cap 5h 12", "7d 34/20% 3d", "own · 30d cap 30d 100/20% 23d 0h"] {
         assert!(words.contains(part), "{part} is not in\n{shown}");
     }
     assert!(!shown.contains("restart") && shown.lines().all(|l| l.chars().count() <= 40), "{shown}");

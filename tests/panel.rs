@@ -47,6 +47,7 @@ impl World {
             ],
             week: vec![Stage { from: Timestamp::MIN, caps: Caps { five_hour: 97.0, five_hour_work: 40.0, weekly: 20.0 } }],
             block,
+            running_out: false,
         };
         let verdicts = vec![verdict("a", None), verdict("b", Some(Block::Cap(10_080))), verdict("c", Some(Block::Manual))];
         World {

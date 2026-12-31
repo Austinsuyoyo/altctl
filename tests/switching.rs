@@ -463,6 +463,25 @@ fn an_account_that_cannot_be_renewed_does_not_keep_the_blocked_one_in_use() {
 }
 
 #[test]
+fn an_almost_empty_account_is_left_when_its_usage_cannot_be_read() {
+    let home = Home::new(&ALL);
+    let config = home.dir.join(".config/altctl/config.toml");
+    let ann = "email = \"ann@example.com\"\n";
+    fs::write(&config, fs::read_to_string(&config).unwrap().replace(ann, &format!("{ann}weekly = 100\n"))).unwrap();
+    home.server.with(|w| w.usage.insert("ann".into(), (0.0, 98.0)));
+    home.ok(&["switch", "ann"]);
+    home.ok(&["release"]);
+    assert!(home.ok(&["run", "--once"]).contains("active ann: would stay (best account now)"));
+    let file = home.dir.join(".local/state/altctl/claude/readings.json");
+    let mut readings = Home::json(&file);
+    readings["ann.team"]["failures"] = 1.into();
+    readings["ann.team"]["retry_at"] = (jiff::Timestamp::now() + jiff::SignedDuration::from_mins(5)).to_string().into();
+    fs::write(&file, readings.to_string()).unwrap();
+    assert!(home.ok(&["run", "--once"]).contains("moved from ann to bob (active account is almost used up)"));
+    home.check();
+}
+
+#[test]
 fn the_end_of_a_login_is_shown() {
     let home = Home::new(&ALL);
     let ends = |days: i64| {

@@ -59,7 +59,7 @@ prop_compose! {
     fn account(now: Timestamp, id: usize)(
         role in prop_oneof![2 => Just(Role::Fallback), 5 => Just(Role::Usual), 1 => Just(Role::Manual)],
         steps in prop::collection::vec(step(), 0..5), login_ok in prop::bool::weighted(0.9), full_reset: bool,
-        read in prop::option::weighted(0.95, 0i64..20), five in percent(), week in percent(),
+        read in prop::option::weighted(0.95, 0i64..20), blind: bool, five in percent(), week in percent(),
         five_reset in prop::option::of(-HOUR..5 * HOUR), week_reset in prop::option::weighted(0.95, -9 * 24 * HOUR..7 * 24 * HOUR), quarter: bool,
     ) -> Account {
         let at = |s: i64| now + SignedDuration::from_secs(s);
@@ -67,7 +67,7 @@ prop_compose! {
         let week_reset = week_reset.map(|s| s - at(s).as_second().rem_euclid(if quarter { 900 } else { 60 }));
         Account {
             id: format!("a{id}"), role, limits: Some(Limits { caps: caps(role), steps }), login_ok, full_reset,
-            read_at: read.map(|m| at(-60 * m)),
+            read_at: read.map(|m| at(-60 * m)), blind,
             spans: vec![Span { minutes: 300, used: five, resets_at: five_reset.map(at) }, Span { minutes: 7 * 1440, used: week, resets_at: week_reset.map(at) }],
         }
     }
@@ -169,6 +169,11 @@ proptest! {
         // Somebody can work: then somebody does.
         if d.verdicts.iter().any(|v| v.block.is_none()) {
             prop_assert!(after.map(find).is_some_and(|v| v.block.is_none() || d.why == Why::Held), "{:?}", d);
+        }
+
+        // An account that may stop at any moment is left for one that goes on for a while.
+        if d.why != Why::Held && d.verdicts.iter().any(|v| v.block.is_none() && v.has_room()) {
+            prop_assert!(after.map(find).is_some_and(|v| !v.running_out), "{:?}", d);
         }
 
         // The order in which the accounts are listed says nothing.

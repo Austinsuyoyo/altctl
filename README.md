@@ -147,7 +147,7 @@ If an agent has only one account and you wrote no entry for it, no cap applies: 
 - After an update of Claude Code, Codex or `agy`, altctl first tries the new version out with made-up accounts. If that fails, it does not switch. Without `python3`, `openssl`, `unshare` or `ip` it cannot try the new version, and switches as usual.
 - Signing in to a second account was tested only with made-up accounts.
 - If the network or the computer goes down at the moment a login is renewed, you may have to sign in to that account again.
-- altctl reads the usage every 1 to 10 minutes, so an account can end a little over its cap.
+- altctl reads the usage every 1 to 10 minutes, so an account can end a little over its cap. The provider stops an account at 100%, so altctl leaves it at 99% when another account has room.
 </details>
 
 ## Commands

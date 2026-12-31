@@ -27,6 +27,7 @@ fn verdict(id: &str, five: (f64, f64), week: (f64, f64), block: Option<Block>) -
         ],
         week: Vec::new(),
         block,
+        running_out: false,
     }
 }
 
@@ -319,9 +320,9 @@ proptest! {
     #[test]
     fn it_fits_every_window(width in 1usize..330, height in 1usize..50, color: bool, near in 0i64..400_000,
         rows in prop::collection::vec((0.0..120.0f64, prop_oneof![Just(20.0), Just(40.0), Just(90.0), Just(97.0), Just(100.0)], 0usize..7), 0..9),
-        name in "[a-z.~]{1,18}", ends in -400_000i64..9_000_000, alert in prop::option::of("[a-z ]{0,120}"), why in 0usize..7, next: bool) {
+        name in "[a-z.~]{1,18}", ends in -400_000i64..9_000_000, alert in prop::option::of("[a-z ]{0,120}"), why in 0usize..8, next: bool) {
         let blocks = [None, Some(Block::Manual), Some(Block::LoginNeeded), Some(Block::NoReading), Some(Block::StaleReading), Some(Block::Cap(300)), Some(Block::Cap(10_080))];
-        let whys = [Why::Best, Why::Held, Why::CoolingDown, Why::SoonerReset, Why::ActiveBlocked, Why::WaitOnFallback, Why::Stuck];
+        let whys = [Why::Best, Why::Held, Why::CoolingDown, Why::SoonerReset, Why::RunningOut, Why::ActiveBlocked, Why::WaitOnFallback, Why::Stuck];
         let ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
         let resets = Some(now() + SignedDuration::from_secs(near));
         let verdicts = rows.iter().zip(ids).map(|((used, cap, block), id)| {

@@ -122,6 +122,8 @@ pub struct Account {
     pub limits: Option<Limits>,
     pub login_ok: bool,
     pub read_at: Option<Timestamp>,
+    /// The last request for the usage failed, so more may be used by now than the reading says.
+    pub blind: bool,
     /// The shortest first.
     pub spans: Vec<Span>,
     pub full_reset: bool,
@@ -199,6 +201,17 @@ impl Limit {
     pub fn is_long(&self) -> bool {
         self.minutes >= DAY
     }
+
+    /// The server stops the account at 100%, whatever its cap is. A blind account gets some points more: that is what
+    /// it can use until the next answer.
+    fn is_running_out(&self, blind: bool) -> bool {
+        let points = match (blind, self.is_long()) {
+            (false, _) => 1.0,
+            (true, true) => 2.0,
+            (true, false) => 5.0,
+        };
+        self.used + points >= 100.0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -211,6 +224,8 @@ pub struct Verdict {
     #[serde(skip)]
     pub week: Vec<Stage>,
     pub block: Option<Block>,
+    /// So little is left that the server may stop this account before altctl sees it.
+    pub running_out: bool,
 }
 
 impl Verdict {
@@ -238,7 +253,7 @@ impl Verdict {
     }
 
     pub fn has_room(&self) -> bool {
-        self.limits.iter().all(|l| l.used + ROOM <= l.cap)
+        !self.running_out && self.limits.iter().all(|l| l.used + ROOM <= l.cap)
     }
 }
 
@@ -255,6 +270,8 @@ pub enum Why {
     CoolingDown,
     /// The target's week resets sooner.
     SoonerReset,
+    /// The active account is almost empty, and another one has room.
+    RunningOut,
     /// The active account may not be used now.
     ActiveBlocked,
     /// No account may be used: wait on the fallback, never on another one.
@@ -327,7 +344,9 @@ pub fn judge(account: &Account, now: Timestamp, calendar: &Calendar) -> Verdict 
     } else {
         limits.iter().rfind(|l| l.used >= l.cap).map(|l| Block::Cap(l.minutes))
     };
-    Verdict { id: account.id.clone(), role: account.role, limits, week, block }
+    // A saved reset is spent at 100% of the week, and then the account goes on.
+    let running_out = limits.iter().any(|l| l.is_running_out(account.blind) && !(account.full_reset && l.is_long()));
+    Verdict { id: account.id.clone(), role: account.role, limits, week, block, running_out }
 }
 
 /// What is left of a week that resets first is lost first.
@@ -365,6 +384,11 @@ fn choose(input: &Input, verdicts: &[Verdict]) -> (Option<String>, Why) {
     }
     let usable = || verdicts.iter().filter(|v| v.block.is_none());
     if let Some(active) = input.active.and_then(find).filter(|v| v.block.is_none()) {
+        if active.running_out
+            && let Some(v) = usable().find(|v| v.has_room())
+        {
+            return (Some(v.id.clone()), Why::RunningOut);
+        }
         // Not one that resets at the same time: a move may cost the user a restart.
         let better = usable().take_while(|v| end(v) < end(active)).find(|v| v.has_room());
         return match better {

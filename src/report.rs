@@ -55,6 +55,7 @@ pub fn why(why: Why) -> &'static str {
         Why::ByHand => "you choose",
         Why::CoolingDown => "waits after the last move",
         Why::SoonerReset => "its week resets sooner",
+        Why::RunningOut => "active account is almost used up",
         Why::ActiveBlocked => "active account is blocked",
         Why::WaitOnFallback => "all blocked, wait on fallback",
         Why::Stuck => "all blocked, no fallback",

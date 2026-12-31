@@ -117,6 +117,7 @@ impl Facts<'_> {
             limits,
             login_ok: login.usable,
             read_at: reading.read_at,
+            blind: reading.failures > 0,
             spans: reading.usage.spans,
             // The saved reset that altctl would spend for this account.
             full_reset: self.grants.next(&login.id, self.now).is_some() && self.redeems(login),

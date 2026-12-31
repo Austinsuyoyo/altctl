@@ -72,7 +72,7 @@ fn main() {
                     Span { minutes: 300, used: p.five, resets_at: p.five_ends },
                     Span { minutes: 7 * 1440, used: p.week, resets_at: Some(p.resets_at) },
                 ];
-                Account { id: p.name.into(), role, limits: Some(limits), login_ok: true, read_at: Some(now), spans, full_reset: false }
+                Account { id: p.name.into(), role, limits: Some(limits), login_ok: true, read_at: Some(now), blind: false, spans, full_reset: false }
             })
             .collect();
         let decision = decide(&Input { now, calendar: &config.calendar, accounts: &accounts, active: active.as_deref(), last_switch, hold: None });

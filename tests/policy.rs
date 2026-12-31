@@ -48,6 +48,7 @@ fn account(email: &str, now: Timestamp) -> Account {
         limits: Some(limits),
         login_ok: true,
         read_at: Some(now),
+        blind: false,
         spans: vec![span(SHORT, 0.0, None), span(WEEK, 0.0, Some(reset))],
         full_reset: false,
     }
@@ -314,6 +315,35 @@ fn a_sooner_reset_takes_over_from_a_usable_account() {
     let blocked = [used(OWN, now, 97.0, 0.0), used(FRIDAY, now, 0.0, 18.0), account(SATURDAY, now)];
     assert_eq!(pick(&blocked, OWN, now).switch_to.as_deref(), Some(SATURDAY));
     assert_eq!(pick(&blocked[..2], OWN, now).switch_to.as_deref(), Some(FRIDAY));
+}
+
+/// The server stops an account at 100%, and altctl reads that only afterwards.
+#[test]
+fn an_account_is_left_before_the_server_stops_it() {
+    let now = t("2027-01-14T20:00");
+    let calendar = config().calendar;
+    // FRIDAY resets first and may be used up; SATURDAY has room.
+    let from = |five: f64, week: f64, change: &dyn Fn(&mut [Account; 2])| {
+        let mut accounts = [used(FRIDAY, now, five, week), account(SATURDAY, now)];
+        let all = Caps { five_hour: 100.0, five_hour_work: 100.0, weekly: 100.0 };
+        accounts[0].limits = Some(Limits { caps: all, steps: Vec::new() });
+        change(&mut accounts);
+        // A moment after the last move: this one does not wait.
+        let d = decide(&Input { now, calendar: &calendar, accounts: &accounts, active: Some(FRIDAY), last_switch: Some(now), hold: None });
+        (d.switch_to.is_some(), d.why)
+    };
+    let (stays, leaves) = ((false, Why::Best), (true, Why::RunningOut));
+    let as_read = |five, week| from(five, week, &|_| ());
+    assert_eq!((as_read(98.0, 98.0), as_read(0.0, 99.0), as_read(99.0, 0.0)), (stays, leaves, leaves));
+    // Nobody knows how much was used since the last answer.
+    let blind = |five, week| from(five, week, &|a| a[0].blind = true);
+    assert_eq!((blind(94.0, 97.0), blind(0.0, 98.0), blind(95.0, 0.0)), (stays, leaves, leaves));
+    // The others have no more to give.
+    assert_eq!(from(0.0, 99.0, &|a| a[1].spans[1].used = 20.0), stays);
+    assert_eq!(from(0.0, 99.0, &|a| a[1].spans[1].used = 18.0), stays);
+    // A saved reset is spent at 100% and fills the week again. It is not there for the 5 hours.
+    assert_eq!(from(0.0, 99.0, &|a| a[0].full_reset = true), stays);
+    assert_eq!(from(99.0, 0.0, &|a| a[0].full_reset = true), leaves);
 }
 
 #[test]
