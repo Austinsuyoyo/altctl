@@ -308,6 +308,37 @@ test('a draft outlives an altctl that is away for a moment', real, async () => {
   await browser.until(`document.body.innerText.includes('未存檔')`)
 })
 
+test('an account without caps is measured against all of it', real, async () => {
+  // One account of Codex without an entry, with one limit of a month.
+  const used = (percent: number) => (w: World) => {
+    w.more()
+    w.readings('codex', { 'ann.w': [[43_200, percent, 20 * DAY]] })
+  }
+  const meter = () => browser.run<string[]>(`(() => { const m = document.querySelector('[data-go="codex/ann.w"] .m'); return [getComputedStyle(m.querySelector('i')).backgroundColor, m.lastElementChild.textContent] })()`)
+  const colours = new Set<string>()
+  for (const [percent, words] of [[41, '20天'], [85, '20天'], [100, '用完']] as const) {
+    const world = await show(USUAL, { page: null, prepare: used(percent) })
+    assert.equal(world.status().platforms.find((p) => p.key === 'codex')!.accounts[0]!.limits[0]!.cap, null)
+    const [colour, rest] = await meter()
+    assert.equal(rest, words)
+    colours.add(colour!)
+    host.end()
+  }
+  host = undefined as unknown as Host
+  assert.deepEqual([...colours], ['rgb(22, 163, 74)', 'rgb(217, 119, 6)', 'rgb(228, 0, 20)'])
+})
+
+test('the point in the week has the colour of the limit', real, async () => {
+  // No caps: one account, and a config without an entry for it.
+  const world = new World([{ name: 'eve', week: 100, days: 3 }])
+  await world.runs()
+  host = await new Host(world).listen()
+  await browser.open(host.url)
+  await browser.click('[data-go="claude/eve.o"]')
+  await browser.see('還沒套用上限')
+  assert.equal(await browser.run(`getComputedStyle(document.querySelector('#chart circle')).fill`), 'rgb(228, 0, 20)')
+})
+
 test('limits of other lengths, a single account, and a week that nobody knows', real, async () => {
   const world = await show([{ name: 'ann', week: 5, days: 3, unread: true }], { page: null, prepare: (w) => w.more() })
   await browser.click('[data-go="copilot/octocat"]')

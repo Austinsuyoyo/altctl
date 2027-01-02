@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "altctl",
   "name": "altctl",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See and adjust the caps of your AI agent accounts. Needs altctl 0.17.0 or later.",
   "author": { "name": "Austinsuyoyo", "url": "https://github.com/Austinsuyoyo" },
   "repository": "https://github.com/Austinsuyoyo/altctl",

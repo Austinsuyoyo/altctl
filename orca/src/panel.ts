@@ -54,10 +54,11 @@ function signInRow(platform: string): string {
 
 function meter(l: Limit, usable: boolean): string {
   const used = Math.round(l.used)
-  const state = l.cap === null ? '' : l.used >= l.cap ? 'x' : l.used >= l.cap * 0.8 ? 'w' : ''
-  const rest = state === 'x' && !usable ? '到上限' : l.resets_at ? m.left(Date.parse(l.resets_at) - now()) : ''
+  const tone = m.toneOf(l)
+  const ended = tone !== 'full' ? '' : l.cap === null ? '用完' : usable ? '' : '到上限'
+  const rest = ended ? ended : l.resets_at ? m.left(Date.parse(l.resets_at) - now()) : ''
   const cap = l.cap === null ? '' : `<u style="left:calc(${l.cap}% - 1px)"></u>`
-  return `<span class="m n"><span class="mut">${m.lengthOf(l.minutes)}</span><span class="t"><i class="${state}" style="width:${Math.min(100, l.used)}%"></i>${cap}</span><span>${used}<span class="cap mut">${l.cap === null ? '' : ` / ${Math.round(l.cap)}`}</span>%</span><span class="${state === 'x' ? '' : 'mut'}">${rest}</span></span>`
+  return `<span class="m n"><span class="mut">${m.lengthOf(l.minutes)}</span><span class="t"><i class="${tone}" style="width:${Math.min(100, l.used)}%"></i>${cap}</span><span>${used}<span class="cap mut">${l.cap === null ? '' : ` / ${Math.round(l.cap)}`}</span>%</span><span class="${tone === 'full' ? '' : 'mut'}">${rest}</span></span>`
 }
 
 function meters(a: Account): string {
@@ -207,8 +208,10 @@ function chart() {
   const all = [week.start, ...starts].map((from, i) => ({ i: i - 1, from, to: starts[i] ?? week.end, cap: m.capFrom(d, i - 1) }))
   for (const s of all) o += `<rect x="${X(s.from)}" y="${Y(s.cap)}" width="${Math.max(0, X(s.to) - X(s.from))}" height="${116 - Y(s.cap)}" fill="${ink}" opacity=".09"/>`
   const at = Math.max(week.start, Math.min(week.end, now()))
-  const used = m.long(a)!.used
-  o += `<line x1="${X(at)}" x2="${X(at)}" y1="15" y2="116" stroke="${ink}" stroke-dasharray="2 3"/><circle cx="${X(at)}" cy="${Y(Math.min(100, used))}" r="4.5" fill="var(--ok)" stroke="var(--bg)" stroke-width="1.5"/><text x="${Math.max(48, Math.min(W - 28, X(at)))}" y="10" text-anchor="middle">用了 ${Math.round(used)}%</text>`
+  const limit = m.long(a)!
+  const used = limit.used
+  const colour = { '': 'var(--ok)', near: 'var(--hot)', full: 'var(--bad)' }[m.toneOf(limit)]
+  o += `<line x1="${X(at)}" x2="${X(at)}" y1="15" y2="116" stroke="${ink}" stroke-dasharray="2 3"/><circle cx="${X(at)}" cy="${Y(Math.min(100, used))}" r="4.5" fill="${colour}" stroke="var(--bg)" stroke-width="1.5"/><text x="${Math.max(48, Math.min(W - 28, X(at)))}" y="10" text-anchor="middle">用了 ${Math.round(used)}%</text>`
   for (const s of all) {
     const near = at >= s.from && at < s.to
     const middle = !near ? (X(s.from) + X(s.to)) / 2 : at - s.from > s.to - at ? (X(s.from) + X(at)) / 2 : (X(at) + X(s.to)) / 2

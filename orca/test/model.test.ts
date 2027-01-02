@@ -118,3 +118,10 @@ test('without a known end, or with a limit of a month, there is no week to draw'
   m.setCap(d, -1, 70)
   assert.deepEqual(m.differences(d, limit(43_200, null), ZONE), ['30 天 40 → 70%'])
 })
+
+test('the colour of a limit follows its cap, or all of it without one', () => {
+  const tone = (used: number, cap: number | null) => m.toneOf({ minutes: 300, used, cap, resets_at: null })
+  assert.deepEqual([tone(39, 50), tone(40, 50), tone(50, 50)], ['', 'near', 'full'])
+  assert.deepEqual([tone(79, null), tone(80, null), tone(100, null)], ['', 'near', 'full'])
+  assert.equal(tone(0, 0), 'full')
+})

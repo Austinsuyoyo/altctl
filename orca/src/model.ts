@@ -71,6 +71,12 @@ export function lengthOf(minutes: number): string {
   return minutes % 1440 === 0 ? `${minutes / 1440} 天` : minutes % 60 === 0 ? `${minutes / 60} 小時` : `${minutes} 分`
 }
 
+/** How near a limit is to its end: its cap, or all of it when the account has none. */
+export function toneOf({ used, cap }: Limit): '' | 'near' | 'full' {
+  const end = cap ?? 100
+  return used >= end ? 'full' : used >= end * 0.8 ? 'near' : ''
+}
+
 /** The week to draw. Null: nobody knows when it ends, or the limit is not one of a week. */
 export function weekOf(a: Account): Week | null {
   const limit = long(a)

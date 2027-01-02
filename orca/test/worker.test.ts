@@ -50,6 +50,18 @@ test('the bar has the account of Claude Code, and its tone says how near a cap i
   assert.equal(last()?.tone, 'danger')
 })
 
+test('the bar measures an account without caps against all of it', real, async () => {
+  for (const [week, tone] of [[41, 'neutral'], [85, 'warning'], [100, 'danger']] as const) {
+    start(ALTCTL, new World([{ name: 'eve', week, days: 2.1 }]))
+    await world.runs()
+    const status = await orca.request<Answer<Status>>('status')
+    assert.ok(status.ok && status.value.platforms[0]!.accounts[0]!.limits[1]!.cap === null)
+    assert.deepEqual([last()?.text, last()?.tone], [`eve 5h 0% 7d ${week}%${week === 100 ? ' 用完' : ''}`, tone])
+    orca.end()
+    world.end()
+  }
+})
+
 test('a change is saved only for the rules that the page saw', real, async () => {
   start()
   const status = await orca.request<Answer<Status>>('status')
