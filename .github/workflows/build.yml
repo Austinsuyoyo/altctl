@@ -25,6 +25,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked --no-fail-fast
+      - name: The panel for Orca, in Chrome and with the altctl from above
+        run: node --test "orca/test/*.test.ts"
 
   binary:
     runs-on: ubuntu-24.04

@@ -1,0 +1,13 @@
+{
+  "name": "altctl-orca",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=4 \"test/*.test.ts\"",
+    "types": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5"
+  }
+}

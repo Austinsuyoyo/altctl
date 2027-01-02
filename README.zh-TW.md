@@ -133,6 +133,8 @@ weekly = 80
 `Full` 是服務商有時會送的額度重置。7d 到 100%，而且你的上限也是 100% 時，altctl 會自動用掉它。設定檔寫 `redeem = true` 或沒寫這一行，都是這樣。寫 `redeem = false` 就關掉。
 </details>
 
+你用 [Orca](https://github.com/stablyai/orca) 嗎？[`orca/`](orca/README.md) 是它的側邊面板，可以看帳號、改上限。
+
 ## 運作方式
 
 <p align="center"><img src="docs/pictures/how.zh.png" alt="到上限時：Claude Code 和 Copilot CLI 開著的 session 直接繼續，Codex 和 agy 下次啟動才用新帳號。登入只留在你的電腦，只送給原本的服務商"></p>

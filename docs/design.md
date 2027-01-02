@@ -311,6 +311,25 @@ grant 是 Anthropic 送的額度重置。altctl 認得兩種，其他的不顯�
 
 **`altctl undo`** 把設定檔和暫時上限還原成上一次修改前的內容，一個字都不差。只有規則之後沒再變過時才可以。做法是寫設定檔之前先寫 `undo.json`，裡面有舊的內容和新的版本。中途當機時版本對不上，所以不會復原錯的東西。
 
+### Orca 的面板
+
+`orca/` 是 Orca 桌面版的外掛。Orca 直接載入 TypeScript，所以沒有編譯步驟。
+
+| 檔案 | 工作 |
+|---|---|
+| `panel.html`、`src/panel.ts` | 畫面和手勢 |
+| `src/model.ts` | 一個帳號的草稿：時間、分段、要送出的修改 |
+| `src/worker.ts`、`src/run.ts` | 執行 altctl，更新狀態列 |
+| `src/commands.ts` | 能執行的程式和參數。其他都拒絕 |
+
+- 外掛沒有規則。「會換到誰」來自 `set --dry-run`，「下一個」來自 `status --json`。
+- worker 在 Orca 那台電腦執行。Windows 上用 `wsl.exe --cd ~ --exec ./.local/bin/altctl`，不經過 shell。修改的內容走 stdin。
+- 「啟動」用 `systemctl --user restart`。更新 altctl 之後舊版的 `run` 還開著，它沒有 `run.lock`，`start` 對它沒有作用。
+- 面板一隱藏，Orca 就關掉頁面，所以草稿放在 worker 的記憶體。
+- 字越少越好：只寫和平常不同的事。「到上限就換下一個」由「下一個」標籤表示，不另外寫。
+- 狀態列的項目只能執行外掛自己的指令，Orca 不顯示指令回傳的文字，也沒有打開面板的 API。所以它執行 Orca 的 `orca plugin open`。
+- 測試用真的 Chrome、真的 worker 和真的 altctl，帳號是假的。只有 Orca 是替身。
+
 ### 用量的顯示
 
 看過 cswap、CodexBar、OpenUsage、Claude Usage Tracker 和 btop 的畫面後定下的規則：
@@ -361,6 +380,7 @@ grant 是 Anthropic 送的額度重置。altctl 認得兩種，其他的不顯�
 | `tests/panel.rs` | 按鈕的位置和作用。隨機按鍵和點擊不會誤用 grant |
 | `tests/change.rs` | `set`、`revert`、`undo`：註解和其他內容不變、版本不同時拒絕、暫時上限的開始和結束、寫到一半當機、同時寫 |
 | `tests/status.rs` | `status --json`：內容、不含 token、不問任何人、知道 `run` 有沒有活著 |
+| `orca/test/` | 面板：允許的指令、草稿、在 Chrome 裡真的按和拖 |
 | `tests/check.rs` | Claude Code 更新後的檢查 |
 | `tests/lab/claude_code.py` | 真正的 Claude Code 是否還照 `claude-code-login.md` 的規則 |
 | `tests/lab/codex.py`、`agy.py` | 真正的 Codex 和 `agy` 是否還照它們的 `*-login.md` |

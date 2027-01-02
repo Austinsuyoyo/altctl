@@ -1,0 +1,40 @@
+{
+  "manifestVersion": 2,
+  "id": "altctl",
+  "name": "altctl",
+  "version": "0.1.0",
+  "description": "See and adjust the caps of your AI agent accounts. Needs altctl 0.17.0 or later.",
+  "author": { "name": "Austinsuyoyo", "url": "https://github.com/Austinsuyoyo" },
+  "repository": "https://github.com/Austinsuyoyo/altctl",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.248" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [{ "id": "altctl", "title": "altctl", "icon": "gauge", "entry": "panel.html" }],
+    "commands": [{ "id": "show", "title": "altctl: 顯示面板" }],
+    "statusBarItems": [{ "id": "active", "text": "altctl", "icon": "gauge", "tooltip": "altctl", "command": "show" }],
+    "settings": [
+      {
+        "key": "altctl",
+        "title": "altctl 的路徑",
+        "description": "Linux 或 WSL 裡的路徑。~ 是家目錄。",
+        "type": "string",
+        "default": "",
+        "placeholder": "~/.local/bin/altctl",
+        "maxLength": 400
+      },
+      {
+        "key": "distribution",
+        "title": "WSL 發行版",
+        "description": "只有 Windows 需要。空白是預設的那個。",
+        "type": "string",
+        "default": "",
+        "placeholder": "Ubuntu",
+        "maxLength": 100
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "settings:own" }]
+}

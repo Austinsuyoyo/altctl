@@ -133,6 +133,8 @@ If an agent has only one account and you wrote no entry for it, no cap applies: 
 `Full` is a saved limit reset that a provider sometimes gives away. altctl uses it by itself when 7d is at 100% and your cap is 100% too. It does so with `redeem = true`, and also when your config has no `redeem` line. `redeem = false` turns it off.
 </details>
 
+Do you use [Orca](https://github.com/stablyai/orca)? [`orca/`](orca/README.md) is a side panel for it that shows the accounts and changes their caps. It is in Traditional Chinese.
+
 ## How it works
 
 <p align="center"><img src="docs/pictures/how.png" alt="What happens at a cap: open sessions of Claude Code and Copilot CLI keep going, Codex and agy use the next account when they start again. The logins stay on your computer and go only to their own provider"></p>

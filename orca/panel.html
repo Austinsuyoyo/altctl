@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>altctl</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{--bg:var(--orca-background,#fff);--fg:var(--orca-foreground,#171717);--mut:var(--orca-muted-foreground,#666);--line:var(--orca-border,#ddd);--bad:var(--orca-destructive,#d4351c);--on:var(--orca-primary,#171717);--on-fg:var(--orca-primary-foreground,#fff);--ok:#16a34a;--hot:#d97706;margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--fg);font:13px/1.45 var(--orca-font-sans,system-ui,"Noto Sans TC",sans-serif)}
+html.dark body{--ok:#22c55e;--hot:#f59e0b}
+button,select,input{font:inherit;color:inherit}
+#body{flex:1;overflow:auto;padding:12px 16px 20px}
+h2{font-size:13px;font-weight:600;margin:0}h2.big{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h3{font-size:13px;font-weight:600;margin:20px 0 2px}
+p{margin:0}b{font-weight:600}
+.sp{flex:1}.mut{color:var(--mut)}.sm{font-size:12px}.n{font-variant-numeric:tabular-nums}.err{color:var(--bad)}
+section+section{margin-top:20px}
+.sec{display:flex;align-items:center;gap:8px;min-height:28px}
+.btn{border:1px solid var(--line);background:transparent;border-radius:6px;padding:3px 10px;min-height:28px;cursor:pointer;white-space:nowrap;flex:none}
+.btn:hover:not(:disabled),.ico:hover,.acc:hover{background:var(--orca-accent,#f3f3f3);color:var(--orca-accent-foreground,#171717)}
+.btn.p{background:var(--on);border-color:transparent;color:var(--on-fg)}
+.btn.p:hover:not(:disabled){background:var(--on);color:var(--on-fg);opacity:.88}
+.btn:disabled{opacity:.45;cursor:default}
+.ico{border:0;background:none;border-radius:6px;width:28px;height:28px;display:inline-grid;place-items:center;cursor:pointer;flex:none;font-size:16px;line-height:1}
+:focus-visible{outline:2px solid var(--orca-ring,#2563eb);outline-offset:1px}
+.acc{display:block;width:calc(100% + 16px);margin:0 -8px;padding:7px 8px 8px;border:0;border-radius:8px;background:none;text-align:left}
+button.acc{cursor:pointer}div.acc:hover{background:none;color:inherit}
+.top{display:flex;align-items:center;gap:6px;min-height:20px;min-width:0}
+.top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card{border:1px solid var(--line);border-radius:8px;margin:4px -8px 6px;padding:1px}
+.card .acc{width:100%;margin:0;border-radius:7px;padding:6px 6px 7px}
+.why{display:flex;gap:8px;align-items:center;padding:2px 6px 7px;font-size:12px}
+.why span{flex:1}
+.m{display:grid;grid-template-columns:42px 1fr 70px 60px;gap:8px;align-items:center;font-size:12px;margin-top:4px}
+.m>:nth-child(n+3){text-align:right;white-space:nowrap}
+.t{position:relative;height:6px;border-radius:3px;background:color-mix(in srgb,var(--mut) 28%,transparent)}
+.t i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--ok)}
+.t i.w{background:var(--hot)}.t i.x{background:var(--bad)}
+.old .t i{background:var(--mut)}
+.t u{position:absolute;top:-4px;height:14px;width:2px;background:var(--fg);border-radius:1px}
+.tag{font-size:11px;line-height:16px;padding:0 6px;border-radius:4px;border:1px solid var(--line);white-space:nowrap;flex:none}
+.tag.on{background:var(--on);color:var(--on-fg);border-color:transparent}
+.call{border:1px solid var(--line);border-radius:8px;padding:8px 10px 8px 12px;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.call.bad{border-color:var(--bad)}.call p{flex:1;min-width:0;overflow-wrap:anywhere}
+.cmd{display:flex;gap:8px;align-items:center;margin:4px 0 8px}
+.cmd input{flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--orca-input,#ddd);border-radius:6px;background:var(--bg);font-family:var(--orca-font-mono,monospace);font-size:12px}
+svg{display:block;width:100%;touch-action:none;user-select:none;margin:6px 0 4px}
+svg text{font-size:11px;fill:var(--mut)}
+svg text.c{font-size:12px;font-weight:600;fill:var(--fg)}
+.hh{cursor:ns-resize}.vv{cursor:ew-resize}
+.seg{display:flex;gap:6px;align-items:center;padding:4px 8px;margin:0 -8px;border-radius:8px;min-height:38px}
+.seg small{display:block;font-size:11px}
+.seg.sel{background:var(--orca-secondary,#f1f1f1);color:var(--orca-secondary-foreground,#171717)}
+.seg .end{width:28px;flex:none}
+select.f,.num{background:var(--bg);color:var(--fg);border:1px solid var(--orca-input,#ddd);border-radius:6px;height:28px}
+select.f{padding:0 4px;width:112px}
+.num{display:flex;align-items:center;flex:none}
+.num button{border:0;background:none;width:26px;height:26px;cursor:pointer;border-radius:5px}
+.num button:hover{background:var(--orca-accent,#f3f3f3);color:var(--orca-accent-foreground,#171717)}
+.num input{width:34px;height:26px;border:0;background:none;text-align:right;padding:0;outline-offset:-1px;border-radius:5px}
+.num span{padding:0 3px 0 1px}
+.line{display:flex;align-items:center;gap:8px;min-height:36px}
+.foot{border-top:1px solid var(--line);padding:10px 16px 12px;background:var(--orca-card,#fff);color:var(--orca-card-foreground,#171717)}
+.tst{display:flex;gap:10px;align-items:center;min-height:48px}.tst span{min-width:0;overflow-wrap:anywhere;max-height:110px;overflow:auto}
+.foot .r{margin:8px 0 10px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.foot label{display:flex;gap:6px;align-items:baseline}.foot label.off{opacity:.55}
+.foot input{accent-color:var(--on);margin:0;position:relative;top:2px}
+.foot .a{display:flex;gap:8px;justify-content:flex-end}
+.sw{appearance:none;width:32px;height:18px;border-radius:9px;border:1px solid var(--mut);background:transparent;position:relative;margin:0;cursor:pointer;flex:none}
+.sw:before{content:"";position:absolute;width:12px;height:12px;border-radius:50%;left:2px;top:2px;background:var(--mut)}
+.sw:checked{background:var(--on);border-color:var(--on)}.sw:checked:before{left:16px;background:var(--on-fg)}
+.sw:disabled{opacity:.5;cursor:default}
+@media(max-width:319px){
+.m{grid-template-columns:42px 1fr 34px 60px;gap:6px}.cap{display:none}
+.num button{display:none}
+}
+</style>
+</head>
+<body>
+<div id="body"></div>
+<div id="say" role="status"></div>
+<div id="foot"></div>
+<script type="module" src="src/panel.ts"></script>
+</body>
+</html>
