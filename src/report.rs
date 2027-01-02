@@ -15,9 +15,14 @@ pub fn cut(name: &str, width: usize) -> String {
 
 /// The part before the @, unless two accounts share it.
 pub fn names(emails: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    short_names(emails).into_iter().map(|(id, name)| (id, cut(&name, NAME))).collect()
+}
+
+/// The same, as long as they are.
+pub fn short_names(emails: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     let local = |email: &str| email.split('@').next().unwrap_or(email).to_string();
     let shared = |email: &str| emails.values().filter(|e| local(e) == local(email)).count() > 1;
-    emails.iter().map(|(id, email)| (id.clone(), cut(&if shared(email) { email.clone() } else { local(email) }, NAME))).collect()
+    emails.iter().map(|(id, email)| (id.clone(), if shared(email) { email.clone() } else { local(email) })).collect()
 }
 
 /// The name of a limit: "5h", "7d", "30d"

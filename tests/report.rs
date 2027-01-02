@@ -42,6 +42,7 @@ fn screen<'a>(case: &'a Case, names: &'a BTreeMap<String, String>, width: usize,
     // The resets and their buttons are in tests/panel.rs.
     static NONE: (BTreeMap<String, Vec<Grant>>, BTreeMap<String, Auto>) = (BTreeMap::new(), BTreeMap::new());
     static NO_PLANS: BTreeMap<String, String> = BTreeMap::new();
+    static NO_TEMPORARY: BTreeMap<String, Timestamp> = BTreeMap::new();
     let Case { decision, login_ends, alert } = case;
     let section = Section {
         key: "claude",
@@ -52,6 +53,7 @@ fn screen<'a>(case: &'a Case, names: &'a BTreeMap<String, String>, width: usize,
         names,
         plans: &NO_PLANS,
         login_ends,
+        temporary: &NO_TEMPORARY,
         saved: &NONE.0,
         auto: &NONE.1,
         alert: *alert,

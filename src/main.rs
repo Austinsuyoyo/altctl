@@ -1,4 +1,6 @@
+use altctl::change::{self, Done, Refusal, Wish};
 use altctl::config::Config;
+use altctl::edit::Change;
 use altctl::engine::{self, Mode, Round};
 use altctl::files::Paths;
 use altctl::lab::{self, Outcome};
@@ -6,12 +8,12 @@ use altctl::logins::{From, Login};
 use altctl::picture::Picture;
 use altctl::platform::{self, Place, Platform};
 use altctl::policy::{Block, Verdict};
-use altctl::report;
 use altctl::server::Api;
+use altctl::{report, status as facts};
 use jiff::Timestamp;
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
-use std::io::{IsTerminal, Write};
+use std::io::{IsTerminal, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::ExitCode;
@@ -30,6 +32,12 @@ altctl - rotate AI agent accounts by rules
   altctl switch <name>  use it until it is empty
   altctl release        end that sooner
   altctl remove <name>  forget its login
+
+  altctl set <name>     change its caps, as JSON
+                        from stdin; see README
+  altctl revert <name>  end its temporary caps
+  altctl undo           take the last set back
+  altctl status --json  all of it for a program
 
   altctl run            switch by the rules
   altctl run --dry-run  only log, change nothing
@@ -63,6 +71,10 @@ fn command(args: &[&str]) -> Result<(), String> {
     }
     match args {
         ["status"] => status(),
+        ["status", "--json"] => answer(facts::all(&paths()?).map_err(Refusal::from)),
+        ["set", rest @ ..] => set(rest),
+        ["revert", rest @ ..] => revert(rest),
+        ["undo", rest @ ..] => undo(rest),
         ["why"] => why(),
         ["watch"] => watch(),
         ["run"] => run(Mode::Act, false),
@@ -78,7 +90,8 @@ fn command(args: &[&str]) -> Result<(), String> {
             println!("altctl {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        [name @ ("status" | "why" | "watch"), other, ..] => Err(format!("{name} takes nothing more, not {other:?}")),
+        ["status", other, ..] => Err(format!("status takes --json or nothing, not {other:?}")),
+        [name @ ("why" | "watch"), other, ..] => Err(format!("{name} takes nothing more, not {other:?}")),
         [other, ..] => Err(format!("there is no command {other:?}. All of them: altctl --help")),
         [] => Ok(()),
     }
@@ -97,6 +110,8 @@ fn question(command: &str, wrong: Option<String>) -> String {
         "login" => "sign in to which agent?",
         "switch" => "switch to which account?",
         "remove" => "remove which account?",
+        "set" => "set the caps of which account?",
+        "revert" => "end the temporary caps of which account?",
         "release" => "end the hold of which agent?",
         _ => "try out which agent?",
     };
@@ -194,6 +209,91 @@ fn switch(rest: &[&str]) -> Result<(), String> {
         println!("A {program} that is open goes on\nwith the account of before. Restart it.");
     }
     Ok(())
+}
+
+/// For another program: one JSON object on stdout, also when it did not work.
+fn answer(what: Result<serde_json::Value, Refusal>) -> Result<(), String> {
+    let (json, error) = match what {
+        Ok(json) => (json, None),
+        Err(Refusal { code, why }) => (serde_json::json!({ "schema": facts::SCHEMA, "error": { "code": code, "message": why } }), Some(why)),
+    };
+    println!("{json}");
+    error.map_or(Ok(()), Err)
+}
+
+/// The platform as it is after a change, so that nobody has to ask again.
+fn changed(place: &Place, done: Done, saved: bool) -> serde_json::Value {
+    let now = Timestamp::now();
+    serde_json::json!({
+        "schema": facts::SCHEMA,
+        "altctl": env!("CARGO_PKG_VERSION"),
+        "saved": saved && done.changed,
+        "changed": done.changed,
+        "revision": done.rules.revision(now),
+        "platform": facts::platform(place, &done.rules, now),
+    })
+}
+
+#[derive(Default)]
+struct Options<'a> {
+    words: Vec<&'a str>,
+    given: Vec<&'a str>,
+    revision: Option<&'a str>,
+}
+
+/// `known`: the options of this command that stand alone. Every one of these commands takes `--revision <text>` too.
+fn options<'a>(command: &str, rest: &[&'a str], known: &[&str]) -> Result<Options<'a>, String> {
+    let mut all = Options::default();
+    let mut rest = rest.iter();
+    while let Some(word) = rest.next() {
+        match *word {
+            "--revision" => all.revision = Some(*rest.next().ok_or("--revision needs the one that `altctl status --json` says")?),
+            option if known.contains(&option) => all.given.push(option),
+            option if option.starts_with('-') => {
+                let known: Vec<&str> = known.iter().copied().chain(["--revision"]).collect();
+                return Err(format!("{command} takes {}, not {option:?}", known.join(", ")));
+            }
+            word => all.words.push(word),
+        }
+    }
+    Ok(all)
+}
+
+/// More than any change needs.
+const LONGEST: u64 = 64 << 10;
+
+fn set(rest: &[&str]) -> Result<(), String> {
+    let Options { words, given, revision } = options("set", rest, &["--until-reset", "--dry-run"])?;
+    let (until_reset, dry) = (given.contains(&"--until-reset"), given.contains(&"--dry-run"));
+    answer((|| {
+        let (place, id) = account("set", &words)?;
+        if std::io::stdin().is_terminal() {
+            let example = format!("echo '{{\"weekly\": 80}}' | {} {id}", place.command("set"));
+            return Err(Refusal::from(format!("set reads the change as JSON from stdin:\n  {example}")));
+        }
+        let mut text = Vec::new();
+        std::io::stdin().take(LONGEST).read_to_end(&mut text).map_err(|e| format!("stdin: {e}"))?;
+        let change = Change::parse(&text)?;
+        let done = change::set(&paths()?, &Wish { place: &place, id: &id, revision }, &change, until_reset, dry)?;
+        Ok(changed(&place, done, !dry))
+    })())
+}
+
+fn revert(rest: &[&str]) -> Result<(), String> {
+    let Options { words, revision, .. } = options("revert", rest, &[])?;
+    answer((|| {
+        let (place, id) = account("revert", &words)?;
+        let done = change::revert(&paths()?, &Wish { place: &place, id: &id, revision })?;
+        Ok(changed(&place, done, true))
+    })())
+}
+
+fn undo(rest: &[&str]) -> Result<(), String> {
+    let Options { words, revision, .. } = options("undo", rest, &[])?;
+    if let Some(other) = words.first() {
+        return Err(format!("undo takes --revision or nothing, not {other:?}"));
+    }
+    answer(change::undo(&paths()?, revision).map(|(place, done)| changed(&place, done, true)))
 }
 
 fn remove(rest: &[&str]) -> Result<(), String> {
@@ -315,7 +415,7 @@ fn try_out(place: &Place) -> Result<(), String> {
 }
 
 fn why() -> Result<(), String> {
-    let (_, rounds) = look()?;
+    let (config, rounds) = look()?;
     for (i, round) in rounds.iter().enumerate() {
         if rounds.len() > 1 {
             println!("{}{}", if i > 0 { "\n" } else { "" }, round.place.platform.program());
@@ -324,6 +424,9 @@ fn why() -> Result<(), String> {
         println!("in order of preference:");
         for (i, v) in round.decision.verdicts.iter().enumerate() {
             println!("{}. {}\n   {}", i + 1, report::name(&round.names, &v.id), report::state(v));
+            if let Some(temporary) = round.temporary.get(&v.id) {
+                println!("   temporary caps until {}", report::day(temporary.ends_at, &config.calendar.tz));
+            }
         }
     }
     Ok(())
@@ -366,9 +469,14 @@ fn run(mode: Mode, once: bool) -> Result<(), String> {
     let api = Api::new();
     let mut told: BTreeMap<&str, Told> = BTreeMap::new();
     let mut last_problem = String::new();
+    let mut alive = None;
     println!("altctl {}{}", env!("CARGO_PKG_VERSION"), if mode == Mode::Look { " dry run: changes no login" } else { "" });
     loop {
         let mut problem = String::new();
+        // Somebody who only looks for it can have it for a moment, so it tries again in the next round.
+        if mode == Mode::Act && alive.is_none() {
+            alive = facts::running(&paths);
+        }
         // A broken edit keeps the last good rules.
         match Config::load(&paths) {
             Ok(new) => rules = new,
@@ -380,6 +488,11 @@ fn run(mode: Mode, once: bool) -> Result<(), String> {
         let mut worked = problem.is_empty();
         for place in platform::used(&paths) {
             worked &= turn(&place, &rules, &api, mode, told.entry(place.platform.key()).or_default());
+        }
+        if mode == Mode::Act
+            && let Err(e) = facts::note_round(&paths)
+        {
+            eprintln!("altctl: {e}");
         }
         if once {
             return if worked { Ok(()) } else { Err("the round failed".into()) };

@@ -8,7 +8,8 @@ use crate::platform::{Place, Resets};
 use crate::policy::{self, Account, Decision, Input, Role, Why};
 use crate::readings::{Reading, Readings};
 use crate::server::{Api, FetchError, RenewError};
-use crate::{lab, report};
+use crate::temporary::{Temporaries, Temporary};
+use crate::{lab, report, temporary};
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -64,6 +65,10 @@ pub struct Round {
     pub broken: Option<String>,
     /// A program is open that goes on with the account from before the last switch.
     pub left_behind: bool,
+    /// The caps that take the place of the ones in the config now.
+    pub temporary: BTreeMap<String, Temporary>,
+    /// Why there are none although the user set some.
+    pub no_temporary: Option<String>,
 }
 
 impl Round {
@@ -83,6 +88,8 @@ impl Round {
             problems: Vec::new(),
             broken: Some(why),
             left_behind: false,
+            temporary: BTreeMap::new(),
+            no_temporary: None,
         }
     }
 }
@@ -92,6 +99,7 @@ struct Facts<'a> {
     place: &'a Place,
     config: &'a Config,
     grants: &'a Grants,
+    temporary: &'a Temporaries,
     now: Timestamp,
     /// There is one account, and nowhere to go.
     single: bool,
@@ -106,8 +114,10 @@ impl Facts<'_> {
         let platform = self.place.platform;
         // The defaults are for accounts that take turns. At a single one a cap would only look as if it did something.
         let has_rules = platform.has_rules() && (!self.single || self.config.names(platform.key(), &login.email));
-        let (role, limits) = match has_rules {
-            true => Some(self.config.rules_for(platform.key(), &login.email)).map_or((Role::Usual, None), |(role, limits)| (role, Some(limits))),
+        let temporary = self.temporary.of(&login.id, reading, self.now).filter(|_| platform.has_rules());
+        let (role, limits) = match has_rules || temporary.is_some() {
+            true => Some(self.config.rules_for(platform.key(), &login.email))
+                .map_or((Role::Usual, None), |(role, limits)| (role, Some(temporary.map_or(limits, Temporary::limits)))),
             false => (Role::Usual, None),
         };
         let reading = reading.cloned().unwrap_or_default();
@@ -145,7 +155,7 @@ fn save_readings(place: &Place, readings: &Readings) -> Result<(), String> {
 /// Spends saved resets of accounts that used up their week. Returns the accounts that are empty again.
 fn spend_resets(
     place: &Place,
-    config: &Config,
+    (config, temporary): (&Config, &Temporaries),
     api: &Api,
     logins: &Logins,
     readings: &Readings,
@@ -164,7 +174,8 @@ fn spend_resets(
         let may = config.redeems(place.platform.key(), &login.email);
         let reading = readings.0.get(&login.id);
         let recent = reading.and_then(|r| r.read_at).is_some_and(|at| now.duration_since(at) <= policy::STALE_AFTER);
-        let judge = |grants: &Grants| policy::judge(&Facts { place, config, grants, now, single }.account(login, reading), now, &config.calendar);
+        let judge =
+            |grants: &Grants| policy::judge(&Facts { place, config, grants, temporary, now, single }.account(login, reading), now, &config.calendar);
         let used_up = recent && judge(grants).long().is_some_and(|l| l.used >= 100.0);
         if grants.look_due(&login.id, may && used_up, now) {
             let answer = resets.look(api, &login.credential, now);
@@ -218,9 +229,12 @@ pub fn round(place: &Place, config: &Config, api: &Api, mode: Mode) -> Result<Ro
     // Without the claims of before, a reset could be spent twice.
     let loaded = Grants::load(place);
     problems.extend(loaded.as_ref().err().cloned());
+    // A broken file must not stop the switches: then the caps of the config hold.
+    let (temporary, no_temporary) = Temporaries::or_none(place);
+    problems.extend(no_temporary.clone());
     let (may_spend, mut grants) = (loaded.is_ok() && mode == Mode::Act, loaded.unwrap_or_default());
     let ask = |readings: &mut Readings, grants: &Grants, logins: &Logins| {
-        let facts = Facts { place, config, grants, now, single: logins.all.len() == 1 };
+        let facts = Facts { place, config, grants, temporary: &temporary, now, single: logins.all.len() == 1 };
         readings.refresh(&logins.all, now, |l, r| facts.pace(mode, l, r), |l| platform.usage(&place.home, api, &l.credential))
     };
     let mut asked = ask(&mut readings, &grants, &logins);
@@ -246,7 +260,7 @@ pub fn round(place: &Place, config: &Config, api: &Api, mode: Mode) -> Result<Ro
     let mut reset = Vec::new();
     if may_spend {
         let before = grants.clone();
-        let (emptied, trouble) = spend_resets(place, config, api, &logins, &readings, &mut grants, now);
+        let (emptied, trouble) = spend_resets(place, (config, &temporary), api, &logins, &readings, &mut grants, now);
         problems.extend(trouble);
         if grants != before {
             grants.save(place)?;
@@ -260,15 +274,13 @@ pub fn round(place: &Place, config: &Config, api: &Api, mode: Mode) -> Result<Ro
     if readings != known {
         save_readings(place, &readings)?;
     }
-    let facts = Facts { place, config, grants: &grants, now, single: logins.all.len() == 1 };
+    let facts = Facts { place, config, grants: &grants, temporary: &temporary, now, single: logins.all.len() == 1 };
     let saved = logins.all.iter().map(|l| (l.id.clone(), grants.saved(&l.id, now))).filter(|s| !s.1.is_empty()).collect();
     let mut accounts: Vec<Account> = logins.all.iter().map(|l| facts.account(l, readings.0.get(&l.id))).collect();
     let (last_switch, hold) = (state.last_switch, state.hold.clone());
     let active = logins.active.as_deref();
-    let decide = |accounts: &[Account]| match platform.has_rules() {
-        true => policy::decide(&Input { now, calendar: &config.calendar, accounts, active, last_switch, hold: hold.as_deref() }),
-        false => policy::describe(accounts, now, &config.calendar),
-    };
+    let decide =
+        |accounts: &[Account]| decide(place, &Input { now, calendar: &config.calendar, accounts, active, last_switch, hold: hold.as_deref() });
     let mut decision = decide(&accounts);
     let mut moved_to = None;
     if let Some(store) = store {
@@ -313,7 +325,35 @@ pub fn round(place: &Place, config: &Config, api: &Api, mode: Mode) -> Result<Ro
     let plans = logins.all.iter().filter_map(|l| Some((l.id.clone(), plan(l)?))).collect();
     problems.extend(logins.problems.iter().cloned());
     let left_behind = left_behind(place, state.last_switch);
-    Ok(Round { place: place.clone(), now, logins, names, plans, decision, asked, moved_to, reset, saved, problems, broken: None, left_behind })
+    if mode == Mode::Act && temporary.has_ended(&readings, now) {
+        problems.extend(temporary::forget_ended(place, &readings, now).err());
+    }
+    let temporary = temporary.in_force(&readings, now);
+    let place = place.clone();
+    Ok(Round {
+        place,
+        now,
+        logins,
+        names,
+        plans,
+        decision,
+        asked,
+        moved_to,
+        reset,
+        saved,
+        problems,
+        broken: None,
+        left_behind,
+        temporary,
+        no_temporary,
+    })
+}
+
+fn decide(place: &Place, input: &Input) -> Decision {
+    match place.platform.has_rules() {
+        true => policy::decide(input),
+        false => policy::describe(input.accounts, input.now, input.calendar),
+    }
 }
 
 fn left_behind(place: &Place, last_switch: Option<Timestamp>) -> bool {
@@ -403,14 +443,38 @@ pub fn spend(place: &Place, api: &Api, id: &str, grant: &str) -> Result<(String,
     }
 }
 
+/// How a platform is by the last readings.
+pub struct Seen {
+    pub logins: Logins,
+    pub readings: Readings,
+    pub accounts: Vec<Account>,
+    pub decision: Decision,
+    /// What comes after the active account, and why.
+    pub next: (Option<String>, Why),
+    pub held: Option<String>,
+    pub left_behind: bool,
+}
+
+/// Looks only at the files. Asks no server, starts no program and waits for nobody.
+pub fn seen(place: &Place, config: &Config, temporary: &Temporaries, now: Timestamp) -> Seen {
+    let (logins, readings, state) = (place.logins(now), Readings::load(&readings_file(place)), State::load(place));
+    let grants = Grants::load(place).unwrap_or_default();
+    let facts = Facts { place, config, grants: &grants, temporary, now, single: logins.all.len() == 1 };
+    let accounts: Vec<Account> = logins.all.iter().map(|l| facts.account(l, readings.0.get(&l.id))).collect();
+    let (active, hold, last_switch) = (logins.active.as_deref(), state.hold.as_deref(), state.last_switch);
+    let input = Input { now, calendar: &config.calendar, accounts: &accounts, active, last_switch, hold };
+    let decision = decide(place, &input);
+    let next = match place.platform.has_rules() {
+        true => policy::next(&input, &decision),
+        false => (None, Why::ByHand),
+    };
+    Seen { decision, next, held: state.hold, left_behind: left_behind(place, last_switch), logins, readings, accounts }
+}
+
 /// How an account is by the last readings. Asks nobody.
 pub fn known(place: &Place, config: &Config, id: &str) -> Option<policy::Verdict> {
-    let now = Timestamp::now();
-    let (logins, readings) = (place.logins(now), Readings::load(&readings_file(place)));
-    let grants = Grants::load(place).unwrap_or_default();
-    let login = logins.all.iter().find(|l| l.id == id)?;
-    let facts = Facts { place, config, grants: &grants, now, single: logins.all.len() == 1 };
-    Some(policy::judge(&facts.account(login, readings.0.get(id)), now, &config.calendar))
+    let seen = seen(place, config, &Temporaries::or_none(place).0, Timestamp::now());
+    seen.decision.verdicts.into_iter().find(|v| v.id == id)
 }
 
 /// The id of the account that the user holds.

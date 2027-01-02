@@ -16,6 +16,18 @@ impl Paths {
     pub fn under(home: &Path) -> Paths {
         Paths { home: home.into(), config: home.join(".config/altctl/config.toml") }
     }
+
+    /// What altctl notes that is not about one platform.
+    pub fn state(&self) -> PathBuf {
+        self.home.join(".local/state/altctl")
+    }
+
+    /// One altctl at a time changes the config and the caps that take its place for a while. Nobody waits for a server
+    /// meanwhile, so this is another lock than the one of a platform.
+    pub fn alone_with_config(&self) -> Result<File, String> {
+        let state = self.state();
+        private_dir(&state).and_then(|()| lock(&state.join("config.lock"))).map_err(|e| format!("{}: {e}", state.display()))
+    }
 }
 
 pub fn private_dir(dir: &Path) -> io::Result<()> {
@@ -78,9 +90,14 @@ pub fn remove(path: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
+/// A file only for its lock.
+pub fn open(path: &Path) -> io::Result<File> {
+    OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(path)
+}
+
 /// Held until the file is dropped.
 pub fn lock(path: &Path) -> io::Result<File> {
-    let file = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(path)?;
+    let file = open(path)?;
     file.lock()?;
     Ok(file)
 }

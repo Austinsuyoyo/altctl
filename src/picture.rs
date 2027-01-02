@@ -4,6 +4,7 @@ use crate::config::{self, Auto, Config};
 use crate::engine::{self, Mode, Round};
 use crate::files::Paths;
 use crate::lab;
+use crate::logins::Login;
 use crate::panel::Who;
 use crate::platform;
 use crate::screen::{Screen, Section};
@@ -13,6 +14,7 @@ use std::collections::BTreeMap;
 
 struct Part {
     round: Round,
+    temporary: BTreeMap<String, Timestamp>,
     login_ends: BTreeMap<String, Timestamp>,
     auto: BTreeMap<String, Auto>,
     alert: Option<String>,
@@ -23,12 +25,20 @@ pub struct Picture {
     config: Config,
 }
 
+fn auto_of(round: &Round, config: &Config, login: &Login) -> Auto {
+    let key = round.place.platform.key();
+    match round.temporary.get(&login.id) {
+        Some(temporary) => config.auto_with(key, &login.email, &temporary.limits()),
+        None => config.auto(key, &login.email),
+    }
+}
+
 /// Only a platform with saved resets has something to choose.
 fn auto(round: &Round, config: &Config) -> BTreeMap<String, Auto> {
     let platform = round.place.platform;
     match platform.resets(&round.place.home) {
         Ok(None) => BTreeMap::new(),
-        _ => round.logins.all.iter().map(|l| (l.id.clone(), config.auto(platform.key(), &l.email))).collect(),
+        _ => round.logins.all.iter().map(|l| (l.id.clone(), auto_of(round, config, l))).collect(),
     }
 }
 
@@ -48,9 +58,10 @@ impl Picture {
 
     pub fn new(rounds: Vec<Round>, config: Config) -> Picture {
         let part = |round: Round| Part {
+            temporary: round.temporary.iter().map(|(id, t)| (id.clone(), t.ends_at)).collect(),
             login_ends: round.logins.all.iter().filter_map(|l| Some((l.id.clone(), l.login_ends_at?))).collect(),
             auto: auto(&round, &config),
-            alert: round.broken.clone().or_else(|| lab::allowed(&round.place).err()),
+            alert: round.broken.clone().or_else(|| lab::allowed(&round.place).err()).or_else(|| round.no_temporary.clone()),
             round,
         };
         Picture { parts: rounds.into_iter().map(part).collect(), config }
@@ -70,7 +81,7 @@ impl Picture {
     }
 
     pub fn screen<'a>(&'a self, width: usize, now: Timestamp, color: bool) -> Screen<'a> {
-        let section = |Part { round, login_ends, auto, alert }: &'a Part| Section {
+        let section = |Part { round, temporary, login_ends, auto, alert }: &'a Part| Section {
             key: round.place.platform.key(),
             program: round.place.platform.program(),
             left_behind: round.left_behind,
@@ -79,6 +90,7 @@ impl Picture {
             names: &round.names,
             plans: &round.plans,
             login_ends,
+            temporary,
             saved: &round.saved,
             auto,
             alert: alert.as_deref(),

@@ -7,7 +7,7 @@ use crate::platform::Span;
 use jiff::civil::{Date, Time, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 const DAY: i64 = 24 * 60;
 const WEEK: SignedDuration = SignedDuration::from_hours(7 * 24);
@@ -28,7 +28,7 @@ pub enum Role {
     Manual,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Caps {
     /// For the short limits.
     pub five_hour: f64,
@@ -39,8 +39,7 @@ pub struct Caps {
 }
 
 /// When a step starts. The week of an account goes from one weekly reset to the next, whatever day that is.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-#[serde(try_from = "String")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Start {
     Reset,
     /// Every weekday and time comes once between two resets.
@@ -50,8 +49,7 @@ pub enum Start {
 }
 
 /// Changes caps from a moment of the week on. The caps that it does not name stay as they were.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     pub from: Start,
     pub five_hour: Option<f64>,
@@ -111,6 +109,12 @@ impl Limits {
         }
         stages.push(last);
         stages
+    }
+
+    /// When each of the steps starts in the week that ends at `resets_at`. None: not in this week.
+    pub fn starts(&self, resets_at: Timestamp, early: bool, calendar: &Calendar) -> Vec<Option<Timestamp>> {
+        let start = resets_at.saturating_sub(WEEK).unwrap_or(Timestamp::MIN);
+        self.steps.iter().map(|s| Some(calendar.start(s.from, start, resets_at, early)).filter(|at| *at < resets_at)).collect()
     }
 }
 
@@ -299,7 +303,7 @@ pub struct Input<'a> {
 }
 
 /// The limit as it is now: a reset that passed since the reading empties it.
-fn current(span: &Span, now: Timestamp) -> Limit {
+pub fn current(span: &Span, now: Timestamp) -> Limit {
     let mut limit = Limit { minutes: span.minutes, used: span.used, cap: 100.0, resets_at: span.resets_at };
     if let Some(at) = span.resets_at.filter(|at| *at <= now) {
         limit.used = 0.0;
@@ -370,6 +374,15 @@ pub fn decide(input: &Input) -> Decision {
     let verdicts = rank(input.accounts, input.now, input.calendar);
     let (switch_to, why) = choose(input, &verdicts);
     Decision { switch_to, why, verdicts }
+}
+
+/// What comes after the active account, once it is at a cap. A hold lasts longer than that, but it ends too.
+pub fn next(input: &Input, decision: &Decision) -> (Option<String>, Why) {
+    let mut verdicts = decision.verdicts.clone();
+    for v in verdicts.iter_mut().filter(|v| input.active == Some(v.id.as_str()) && v.block.is_none()) {
+        v.block = Some(Block::Cap(v.limits.last().map_or(0, |l| l.minutes)));
+    }
+    choose(&Input { hold: None, ..*input }, &verdicts)
 }
 
 fn choose(input: &Input, verdicts: &[Verdict]) -> (Option<String>, Why) {

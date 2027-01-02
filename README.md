@@ -160,6 +160,7 @@ If an agent has only one account and you wrote no entry for it, no cap applies: 
 | `altctl switch <name>` | use this one until it is used up |
 | `altctl release` | let the rules choose again |
 | `altctl remove <name>` | forget its login |
+| `altctl set <name>` | change its caps, for another program |
 
 Leave a word out, and altctl lists what you can write:
 
@@ -170,6 +171,20 @@ altctl: "work" is more than one account. Which one?
   altctl switch codex work    active
   altctl switch agy work      active
 ```
+
+<details>
+<summary><b>For another program, such as a panel</b></summary>
+
+```sh
+altctl status --json                                   # everything, from the files alone: fast, and without any login
+echo '{"weekly": 80}' | altctl set claude work         # writes config.toml and keeps your comments
+echo '{"weekly": 100}' | altctl set claude work --until-reset    # only until its week ends; config.toml stays as it is
+altctl revert claude work                              # ends that sooner
+altctl undo                                            # takes the last change back
+```
+
+`set` takes any of `five_hour`, `five_hour_work`, `weekly`, `steps`, `auto` and `fallback`. With `--dry-run` it only says what would follow. With `--revision`, the one from `status --json`, it refuses when somebody else changed the rules since. The [design](docs/design.md) says more, in Chinese.
+</details>
 
 ## Terms
 

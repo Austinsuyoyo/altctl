@@ -93,7 +93,7 @@ fn every_command_says_what_it_takes() {
         (&["login", "ann"], "there is no agent \"ann\". Sign in to which agent?\n  altctl login claude\n"),
         (&["login", "claude", "--x"], "altctl login claude takes nothing more, not \"--x\""),
         (&["login", "codex", "--x"], "altctl login codex takes --device-auth, not \"--x\""),
-        (&["status", "x"], "status takes nothing more, not \"x\""),
+        (&["why", "x"], "why takes nothing more, not \"x\""),
         (&["run", "--x"], "run takes --dry-run or nothing, not \"--x\""),
         (&["check", "x"], "there is no agent \"x\". Try out which agent?"),
         (&["check", "claude", "x"], "check takes an agent and --accept, not \"x\""),

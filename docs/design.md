@@ -20,6 +20,9 @@
 | `engine` | 一個平台的一輪：讀用量、兌換、決策、切換 |
 | `policy` | 上限、一週的分段、排序。輸入時間、帳號和設定，輸出決策 |
 | `readings`、`grants`、`lab` | 用量的紀錄、兌換的紀錄、新版本的檢查 |
+| `edit` | 改 `config.toml` 的文字，其他內容和註解不動 |
+| `change`、`temporary` | 給面板用的修改：版本檢查、復原、暫時上限 |
+| `status` | `altctl status --json` 的內容 |
 | `program`、`server` | 執行別的程式和連伺服器。兩種都有時間上限 |
 | `picture`、`screen`、`panel`、`watch` | 畫面。每個平台一區 |
 | `main` | 指令，和每分鐘跑一次的迴圈 |
@@ -75,6 +78,8 @@
 | `~/.gemini/antigravity-cli/antigravity-oauth-token-unified` | `agy` 使用中的登入。旁邊的空檔 `…-session` 一起寫 |
 | `~/.local/share/altctl/<平台>/<帳號>.json` | 閒置帳號的登入，權限 0600。Claude 的帳號是 `<accountUuid>.<organizationUuid>` |
 | `~/.local/state/altctl/<平台>/` | 冷卻和 hold（`state.json`）、用量、兌換紀錄、檢查結果、決策紀錄 |
+| `~/.local/state/altctl/<平台>/temporary.json` | 暫時上限 |
+| `~/.local/state/altctl/` | `undo.json`（上一次修改前的規則）、`round.json`（`run` 上一輪的時間）、`run.lock`、`config.lock` |
 | `~/.config/altctl/config.toml` | 規則和帳號對應 |
 
 `claudeAiOauth` 裡有 `accountUuid` 和 `organizationUuid`，所以不用連線就知道 token 是誰的。兩個一起當作帳號的識別，因為同一個人可以在兩個組織各有一個 seat。
@@ -249,13 +254,16 @@ grant 是 Anthropic 送的額度重置。altctl 認得兩種，其他的不顯�
 
 | 指令 | 作用 |
 |---|---|
-| `altctl status` | 每個帳號的用量、上限、能不能用，印一次 |
+| `altctl status [--json]` | 每個帳號的用量、上限、能不能用，印一次。`--json` 給其他程式讀 |
 | `altctl why` | 為什麼用現在這個帳號 |
 | `altctl watch` | 全螢幕畫面，每 5 秒更新。寬度和高度跟著視窗變。有按鈕可以兌換 grant 和改設定 |
 | `altctl switch <帳號>` | 手動切換並 hold |
 | `altctl release` | 解除 hold |
 | `altctl login <平台>` | 新增帳號，或重新登入。不影響使用中的帳號 |
 | `altctl remove <帳號>` | 刪除帳號的登入 |
+| `altctl set <帳號>` | 從 stdin 讀一份 JSON，改這個帳號的上限。看「給面板用的指令」 |
+| `altctl revert <帳號>` | 提早結束暫時上限 |
+| `altctl undo` | 復原上一次的 `set` 或 `revert` |
 | `altctl check [--accept]` | 試本機的程式，或接受沒通過的版本 |
 | `altctl run [--dry-run]` | 常駐程式，由 systemd user service 執行 |
 
@@ -269,13 +277,47 @@ grant 是 Anthropic 送的額度重置。altctl 認得兩種，其他的不顯�
 
 `altctl login codex --device-auth`、`altctl login copilot --device-code` 用代碼登入，瀏覽器可以在別的裝置。
 
+### 給面板用的指令
+
+`orca/` 的面板用這些指令，它自己沒有規則。每個指令在 stdout 印一個 JSON 物件，裡面有 `schema`。失敗時印 `{"schema":1,"error":{"code","message"}}`，stderr 也有同一句話，結束碼是 1。
+
+**`altctl status --json`**
+
+- 只讀檔案：設定、登入、用量、狀態。不問伺服器，不啟動 `agy`，也不等 `altctl run` 的鎖。所以可以每幾秒問一次。
+- 值是一個一個列出來的，不把登入整個轉成 JSON。`tests/status.rs` 用隨機改壞的登入檔確認沒有 token。
+- `run.alive`：`altctl run` 活著的時候一直拿著 `run.lock`。這比看上一輪的時間準，因為讀用量或檢查新版本可能要幾分鐘。
+- `decision` 是 `policy::decide` 現在的答案。`next` 是 `policy::next`：同一份規則，假設使用中的帳號到了上限。
+- `configured` 是設定檔的內容，`temporary` 是暫時上限。兩者都有 `caps`（重置後的上限）和 `steps`（之後的每一段）。每段有原本的 `from` 文字，和它在這一週的時刻 `at`。這週用不到，或不知道重置時間時，`at` 是 `null`。
+- `from = "reset"` 的段算在 `caps` 裡，因為它只是上限的另一種寫法。
+
+**`altctl set <平台> <帳號> [--until-reset] [--dry-run] [--revision <版本>]`**
+
+- 從 stdin 讀 `five_hour`、`five_hour_work`、`weekly`、`steps`、`auto`、`fallback` 的任何幾項。不認識的鍵和 `null` 都是錯誤。沒寫的不變。
+- `steps` 是重置後全部的段。`from` 沒變的段保留註解和文字；數量一樣時，其他的段當作移動過，也保留註解。
+- `fallback: true` 在同一次寫檔裡，把同平台其他帳號的 `fallback` 改成 `false`。
+- 先檢查再寫：新的文字要通過 `Config::parse`，而且結果要和要求的一樣。
+- `--revision` 是 `status --json` 給的版本，由設定檔和還有效的暫時上限算出來。版本不同時拒絕，`code` 是 `conflict`。這樣不會蓋掉面板沒看過的修改。編輯器不會拿 `config.lock`，所以檢查和改名之間的一瞬間還是可能撞上。
+- `--dry-run` 不寫檔，只回答改了以後的樣子。面板用它說「存檔後會換到誰」，所以面板不用再寫一份規則。
+
+**暫時上限（`--until-reset`）**
+
+- `config.toml` 不動，它一直是長期的設定。暫時上限放在 `temporary.json`，記下全部的上限、`steps` 和結束時間。電腦在重置時關機也沒關係，不用有人把設定改回來。
+- `run`、`status`、`watch`、`why` 都在 `engine` 的同一個地方套用它。
+- 到了結束時間就失效。重置時間往後移超過 1 小時也失效，因為帳號已經在新的一週，例如用掉了 full reset。`run` 會從檔案裡刪掉失效的。
+- 不知道重置時間時拒絕，`code` 是 `unknown-reset`。用量是 0，而且離重置剛好一整週時，也算不知道：有些方案的一週從第一則訊息才開始。
+- `auto` 和 `fallback` 不會是暫時的。和 `--until-reset` 一起送時，它們照樣寫進設定檔。
+- 沒有 `--until-reset` 的上限修改會結束暫時上限，否則新的上限到重置前都沒有作用。
+- `temporary.json` 壞掉時，用設定檔的上限，照常切換，並說出來。
+
+**`altctl undo`** 把設定檔和暫時上限還原成上一次修改前的內容，一個字都不差。只有規則之後沒再變過時才可以。做法是寫設定檔之前先寫 `undo.json`，裡面有舊的內容和新的版本。中途當機時版本對不上，所以不會復原錯的東西。
+
 ### 用量的顯示
 
 看過 cswap、CodexBar、OpenUsage、Claude Usage Tracker 和 btop 的畫面後定下的規則：
 
 - 有兩個以上的平台時，每個平台一區，上面是程式的名字。沒有規則的平台在狀態後面寫方案，例如 `free`。
 - 每個帳號佔視窗的整個寬度，再寬也不並排，右邊不留空。第一行左邊是名字和狀態，右邊是登入還剩多久。下面是 5h 和 7d，上下對齊、一樣長。帳號之間留白，不畫線。
-- 其他資訊放在 7d 下面，一行一項，左邊是名稱，右邊是剩多久。沒有就不佔位置。現在有可用的 reset。以後要多顯示什麼，就加在這裡（`screen.rs` 的 `facts`）。
+- 其他資訊放在 7d 下面，一行一項，左邊是名稱，右邊是剩多久。沒有就不佔位置。現在有暫時上限和可用的 reset。以後要多顯示什麼，就加在這裡（`screen.rs` 的 `facts`）。
 - 字越少越好，因為每個帳號都會重複一次。時間只寫剩多久，不寫 `resets` 和日期。
 - 進度條滿格代表到上限，不管上限是多少。7d 上限 20% 的帳號用了 5% 時，是四分之一滿。沒到上限就不會畫成全滿。
 - 數字和進度條同色：不到上限的八成是綠色，八成以上是黃色，到上限是紅色。上限不是全部時，寫成 `5/20%`。
@@ -317,6 +359,8 @@ grant 是 Anthropic 送的額度重置。altctl 認得兩種，其他的不顯�
 | `tests/readings.rs`、`config.rs`、`report.rs` | 用量、設定、輸出 |
 | `tests/grants.rs` | 自動和手動兌換的條件，以及沒收到回應和當機時只算一次 |
 | `tests/panel.rs` | 按鈕的位置和作用。隨機按鍵和點擊不會誤用 grant |
+| `tests/change.rs` | `set`、`revert`、`undo`：註解和其他內容不變、版本不同時拒絕、暫時上限的開始和結束、寫到一半當機、同時寫 |
+| `tests/status.rs` | `status --json`：內容、不含 token、不問任何人、知道 `run` 有沒有活著 |
 | `tests/check.rs` | Claude Code 更新後的檢查 |
 | `tests/lab/claude_code.py` | 真正的 Claude Code 是否還照 `claude-code-login.md` 的規則 |
 | `tests/lab/codex.py`、`agy.py` | 真正的 Codex 和 `agy` 是否還照它們的 `*-login.md` |

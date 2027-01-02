@@ -53,6 +53,8 @@ pub struct Section<'a> {
     pub plans: &'a BTreeMap<String, String>,
     /// When an account must sign in again, however often its token is renewed.
     pub login_ends: &'a BTreeMap<String, Timestamp>,
+    /// When the caps end that take the place of the ones in the config.
+    pub temporary: &'a BTreeMap<String, Timestamp>,
     pub saved: &'a BTreeMap<String, Vec<Grant>>,
     pub auto: &'a BTreeMap<String, Auto>,
     /// Something is wrong with altctl itself.
@@ -382,7 +384,9 @@ impl<'a> Screen<'a> {
 
     /// What there is to know about an account besides its usage and its login, one line each. New facts belong here.
     fn facts(&self, s: &Section, v: &Verdict, width: usize, panel: Option<&Panel>) -> Vec<Line> {
-        self.resets(s, &v.id, width, panel)
+        let ends = s.temporary.get(&v.id).filter(|at| **at > self.now);
+        let caps = ends.map(|at| Line::of(NOTE, "temporary caps").ends(Line::of(GREY, left(self.now, *at)), width));
+        caps.into_iter().chain(self.resets(s, &v.id, width, panel)).collect()
     }
 
     fn block(&self, s: &Section, v: &Verdict, room: Room, panel: Option<&Panel>) -> Vec<Line> {

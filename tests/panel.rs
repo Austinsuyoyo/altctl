@@ -66,7 +66,9 @@ impl World {
         let World { decision, names, login_ends, saved, auto } = self;
         let tz = &TimeZone::UTC;
         let (key, program, active) = ("claude", "Claude Code", Some("a"));
-        let section = Section { key, program, left_behind: false, decision, active, names, plans: names, login_ends, saved, auto, alert: None };
+        let temporary = &BTreeMap::new();
+        let section =
+            Section { key, program, left_behind: false, decision, active, names, plans: names, login_ends, temporary, saved, auto, alert: None };
         Screen { sections: vec![section], now: now(), tz, width, color }.full(height, panel)
     }
 

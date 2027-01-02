@@ -90,6 +90,13 @@ pub struct Span {
     pub resets_at: Option<Timestamp>,
 }
 
+impl Span {
+    /// Of a day or more: the owner needs what is left of it.
+    pub fn is_long(&self) -> bool {
+        self.minutes >= 24 * 60
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Usage {
     #[serde(default)]

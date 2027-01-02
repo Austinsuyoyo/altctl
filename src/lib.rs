@@ -1,4 +1,6 @@
+pub mod change;
 pub mod config;
+pub mod edit;
 pub mod engine;
 pub mod files;
 pub mod grants;
@@ -14,5 +16,7 @@ pub mod readings;
 pub mod report;
 pub mod screen;
 pub mod server;
+pub mod status;
 pub mod store;
+pub mod temporary;
 pub mod watch;

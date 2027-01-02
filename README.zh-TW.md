@@ -160,6 +160,7 @@ weekly = 80
 | `altctl switch <名稱>` | 換到這個帳號，用到額度用完 |
 | `altctl release` | 讓規則重新決定 |
 | `altctl remove <名稱>` | 刪除這個帳號的登入 |
+| `altctl set <名稱>` | 改這個帳號的上限，給其他程式用 |
 
 指令沒寫完整時，altctl 會列出可用的寫法：
 
@@ -170,6 +171,20 @@ altctl: "work" is more than one account. Which one?
   altctl switch codex work    active
   altctl switch agy work      active
 ```
+
+<details>
+<summary><b>給其他程式用，例如面板</b></summary>
+
+```sh
+altctl status --json                                   # 全部的狀態。只讀檔案，很快，不含任何登入
+echo '{"weekly": 80}' | altctl set claude work         # 改 config.toml，保留你的註解
+echo '{"weekly": 100}' | altctl set claude work --until-reset    # 只到這週重置，config.toml 不動
+altctl revert claude work                              # 提早結束
+altctl undo                                            # 復原上一次修改
+```
+
+`set` 接受 `five_hour`、`five_hour_work`、`weekly`、`steps`、`auto`、`fallback` 的任何幾項。加上 `--dry-run` 時只說結果，不寫檔。加上 `status --json` 給的 `--revision` 時，別人改過規則就會拒絕。細節在[設計](docs/design.md)。
+</details>
 
 ## 條款
 

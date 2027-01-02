@@ -1,13 +1,13 @@
 //! `~/.config/altctl/config.toml`. An unknown key is an error, so that a typo never drops a cap.
 
+use crate::edit;
 use crate::files::{self, Paths};
 use crate::platform;
 use crate::policy::{Calendar, Caps, Limits, Role, Start, Step};
 use jiff::civil::{Date, Time, Weekday};
 use jiff::tz::TimeZone;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
-use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, value};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,12 +38,73 @@ struct Defaults {
     weekly: f64,
     /// For the accounts without steps of their own.
     #[serde(default)]
-    steps: Vec<Step>,
+    steps: Vec<Line>,
     #[serde(default = "yes")]
     redeem: bool,
 }
 
-fn first() -> String {
+/// A step as the user wrote it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+    pub from: Moment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub five_hour: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub five_hour_work: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weekly: Option<f64>,
+}
+
+/// The start of a step with its words: "wed" and "wed 00:00" are the same moment.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Moment {
+    pub text: String,
+    pub start: Start,
+}
+
+impl TryFrom<String> for Moment {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Moment, String> {
+        Ok(Moment { start: Start::try_from(text.clone())?, text })
+    }
+}
+
+impl From<Moment> for String {
+    fn from(moment: Moment) -> String {
+        moment.text
+    }
+}
+
+impl Line {
+    pub fn step(&self) -> Step {
+        Step { from: self.from.start, five_hour: self.five_hour, five_hour_work: self.five_hour_work, weekly: self.weekly }
+    }
+
+    fn is_reset(&self) -> bool {
+        self.from.start == Start::Reset
+    }
+}
+
+pub fn steps(lines: &[Line]) -> Vec<Step> {
+    lines.iter().map(Line::step).collect()
+}
+
+/// What the file says about an account, without the two ways in which it can say what holds from the reset on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Written {
+    /// It has an entry. If not, all of this is `[default]`.
+    pub own: bool,
+    pub own_steps: bool,
+    /// From the reset on, whether they stand beside the steps or in a step from "reset".
+    pub caps: Caps,
+    /// The steps after the reset.
+    pub steps: Vec<Line>,
+}
+
+pub(crate) fn first() -> String {
     platform::ALL[0].key().into()
 }
 
@@ -65,7 +126,7 @@ struct Entry {
     five_hour: Option<f64>,
     five_hour_work: Option<f64>,
     weekly: Option<f64>,
-    steps: Option<Vec<Step>>,
+    steps: Option<Vec<Line>>,
     redeem: Option<bool>,
 }
 
@@ -105,7 +166,7 @@ impl Config {
             return Err("work: start must be before end".into());
         }
         let usual = &file.default;
-        check("default", [usual.five_hour, usual.five_hour_work, usual.weekly].map(Some), &usual.steps)?;
+        check("default", [usual.five_hour, usual.five_hour_work, usual.weekly].map(Some), &steps(&usual.steps))?;
         for (i, entry) in file.accounts.iter().enumerate() {
             if file.accounts[..i].iter().any(|e| e.is(&entry.platform, &entry.email)) {
                 return Err(format!("accounts: entry {} repeats an email", i + 1));
@@ -119,8 +180,8 @@ impl Config {
             if entry.fallback && !entry.auto {
                 return Err(format!("accounts: entry {} cannot be the fallback and have auto = false", i + 1));
             }
-            let steps = entry.steps.as_deref().unwrap_or_default();
-            check(&format!("accounts: entry {}", i + 1), [entry.five_hour, entry.five_hour_work, entry.weekly], steps)?;
+            let steps = steps(entry.steps.as_deref().unwrap_or_default());
+            check(&format!("accounts: entry {}", i + 1), [entry.five_hour, entry.five_hour_work, entry.weekly], &steps)?;
         }
         Ok(Config { calendar, default: file.default, accounts: file.accounts })
     }
@@ -142,7 +203,11 @@ impl Config {
     }
 
     pub fn auto(&self, platform: &str, email: &str) -> Auto {
-        let limits = self.rules_for(platform, email).1;
+        self.auto_with(platform, email, &self.rules_for(platform, email).1)
+    }
+
+    /// `limits`: what holds for the account now, which can be something else than what the file says.
+    pub fn auto_with(&self, platform: &str, email: &str, limits: &Limits) -> Auto {
         let later = limits.steps.iter().filter(|s| s.from != Start::Reset).filter_map(|s| s.weekly);
         match later.fold(limits.first().weekly, f64::max) {
             highest if highest < 100.0 => Auto::Never(highest),
@@ -165,7 +230,18 @@ impl Config {
             five_hour_work: cap(|e| e.five_hour_work, usual.five_hour_work),
             weekly: cap(|e| e.weekly, usual.weekly),
         };
-        (role, Limits { caps, steps: entry.and_then(|e| e.steps.as_ref()).unwrap_or(&usual.steps).clone() })
+        (role, Limits { caps, steps: steps(entry.and_then(|e| e.steps.as_ref()).unwrap_or(&usual.steps)) })
+    }
+
+    pub fn written(&self, platform: &str, email: &str) -> Written {
+        let own = self.entry(platform, email);
+        let steps = own.and_then(|e| e.steps.as_ref());
+        Written {
+            own: own.is_some(),
+            own_steps: steps.is_some(),
+            caps: self.rules_for(platform, email).1.first(),
+            steps: steps.unwrap_or(&self.default.steps).iter().filter(|l| !l.is_reset()).cloned().collect(),
+        }
     }
 }
 
@@ -176,7 +252,7 @@ impl Entry {
 }
 
 /// `caps` stand beside the steps and hold from the reset on.
-fn check(place: &str, caps: [Option<f64>; 3], steps: &[Step]) -> Result<(), String> {
+pub fn check(place: &str, caps: [Option<f64>; 3], steps: &[Step]) -> Result<(), String> {
     if let Some(bad) = steps.iter().flat_map(Step::caps).chain(caps).flatten().find(|c| !(0.0..=100.0).contains(c)) {
         return Err(format!("{place}: a cap must be 0 to 100, not {bad}"));
     }
@@ -215,37 +291,15 @@ impl TryFrom<String> for Start {
 
 /// The text of the file with this choice in it. All the rest, also the comments, stays as the user wrote it.
 pub fn with_auto(text: &str, platform: &str, email: &str, on: bool) -> Result<String, String> {
-    let mut file: DocumentMut = text.parse().map_err(|e: toml_edit::TomlError| e.to_string())?;
-    let accounts = file.entry("accounts").or_insert(Item::ArrayOfTables(ArrayOfTables::new()));
-    let accounts = accounts.as_array_of_tables_mut().ok_or("accounts is no list of [[accounts]]; change it with an editor")?;
-    let of = |t: &Table, key: &str| t.get(key).and_then(Item::as_str).map(String::from);
-    let named = |t: &Table| of(t, "email").is_some_and(|e| e.eq_ignore_ascii_case(email)) && of(t, "platform").unwrap_or_else(first) == platform;
-    let at = accounts.iter().position(named);
-    let at = at.unwrap_or_else(|| {
-        let mut entry = Table::new();
-        entry["email"] = value(email);
-        if platform != first() {
-            entry["platform"] = value(platform);
-        }
-        accounts.push(entry);
-        accounts.len() - 1
-    });
-    let entry = accounts.get_mut(at).ok_or("accounts has no such entry")?;
-    match entry.get_mut("redeem").and_then(Item::as_value_mut) {
-        // Only the value, because a comment may stand behind it.
-        Some(old) => {
-            let decor = old.decor().clone();
-            *old = on.into();
-            *old.decor_mut() = decor;
-        }
-        None => entry["redeem"] = value(on),
-    }
+    let mut file = edit::open(text)?;
+    edit::put(edit::entry(&mut file, platform, email)?, "redeem", on);
     let new = file.to_string();
     if Config::parse(&new)?.redeems(platform, email) == on { Ok(new) } else { Err("the choice has no effect; change it with an editor".into()) }
 }
 
 /// Writes the choice into the file. `altctl run` reads it in its next round.
 pub fn set_auto(paths: &Paths, platform: &str, email: &str, on: bool) -> Result<(), String> {
+    let _alone = paths.alone_with_config()?;
     let name = paths.config.display();
     let text = fs::read_to_string(&paths.config).map_err(|e| format!("{name}: {e}"))?;
     let new = with_auto(&text, platform, email, on).map_err(|e| format!("{name}: {e}"))?;
